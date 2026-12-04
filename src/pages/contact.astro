@@ -7,7 +7,9 @@ import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
 import Phone from '../components/Phone.astro';
 import FormAgreement from '../components/FormAgreement.astro';
-import { contact as c, ui, siteVisitCopy } from '../content/site';
+import { business, contact as c, ui, siteVisitCopy } from '../content/site';
+import Draft from '../components/Draft.astro';
+import { shown } from '../lib/draft';
 import DraftTag from '../components/DraftTag.astro';
 const f = c.fields;
 ---
@@ -19,6 +21,7 @@ const f = c.fields;
         <div class="contact-option">
           <h2 id="contact-call-h" class="contact-h">{c.callHeading}</h2>
           <p class="contact-phone"><Phone /></p>
+          {shown(business.hours) && business.hours.text && <p class="contact-hours"><Draft inline item={business.hours}>{business.hours.text}</Draft></p>}
         </div>
         <div class="contact-option">
           <h2 id="contact-estimate-h" class="contact-h">{c.estimateHeading}</h2>

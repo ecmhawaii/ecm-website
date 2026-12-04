@@ -246,6 +246,12 @@ html { scroll-padding-bottom: 96px; }
 .split { display: grid; gap: 32px; align-items: center; }
 @media (min-width: 960px) { .split { grid-template-columns: 1fr 1fr; gap: 64px; } }
 .subs-line { margin-top: 28px; }
+.nowrap { white-space: nowrap; }
+/* Services we offer (/services): plain list in columns, check marks from .check-list. */
+.offered { margin-top: 40px; }
+.offered-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 4px 24px; }
+.offered-list li { position: relative; padding-left: 30px; margin-bottom: 6px; }
+.offered-list li::before { content: ''; position: absolute; left: 4px; top: 0.45em; width: 8px; height: 14px; border: solid var(--brand); border-width: 0 3px 3px 0; transform: rotate(45deg); }
 .draft-badge { display: inline-block; background: #ffd24d; color: var(--ink); font-weight: 700; font-size: 0.85rem; padding: 4px 10px; border-radius: 4px; margin: 0 0 12px; }
 .draft-badge-sm { margin: 8px 0 0; font-family: var(--font-body); font-size: 0.75rem; display: table; }
 /* Draft gating (src/lib/draft.ts): confirm:false items on previews get a yellow outline and tag. */
@@ -739,6 +745,7 @@ html { scroll-padding-bottom: 96px; }
 .contact-option > :last-child { margin-bottom: 0; }
 .contact-h { font-size: 1.5rem; }
 .contact-phone { font-size: 1.25rem; font-weight: 700; color: var(--ink); }
+.contact-hours { margin-top: -4px; }
 .contact-message .form { margin-top: 8px; }
 .form-alt-tight { margin-top: 8px; }
 @media (min-width: 960px) {

@@ -7,7 +7,7 @@ import '../styles/global.css';
 import '../styles/photo-placeholders.css';
 import { Image, getImage } from 'astro:assets';
 import { SITE, SITE_NOINDEX } from '../../site.config.mjs';
-import { business, nav, servicePages, ui, hawaiianOwned } from '../content/site';
+import { business, nav, servicePages, ui } from '../content/site';
 import { publishedGuides } from '../lib/guides';
 import { logo, hero } from '../content/images';
 import Phone from '../components/Phone.astro';
@@ -249,8 +249,10 @@ const brandLines = [business.name.slice(0, business.name.lastIndexOf(' ')), busi
         <div class="footer-legal">
           <p>{business.name}</p>
           <p>{business.license} · {business.licenseClass}</p>
-          <p>{business.veteranOwned}</p>
-          {shown(hawaiianOwned) && <p><Draft inline item={hawaiianOwned}>{hawaiianOwned.text}</Draft></p>}
+          <p>{business.bonding}</p>
+          {/* Each item stays whole on one line; the middle dot rides with the item before it. */}
+          <p>{[business.veteranOwned, business.hawaiianOwned, business.familyOperated].map((t, i, a) => <Fragment><span class="nowrap">{t}{i < a.length - 1 && ' ·'}</span>{i < a.length - 1 && ' '}</Fragment>)}</p>
+          <p>{business.membership}</p>
           {/* Privacy and terms (src/content/legal.ts): drafts until confirmed, links only while built.
               Their own line under the license and ownership lines, at every width. */}
           {legalPages.some(shown) && (

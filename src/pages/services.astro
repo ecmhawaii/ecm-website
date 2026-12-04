@@ -29,6 +29,10 @@ import { faqSchema } from '../lib/schema';
           </details>
         ))}
       </div>
+      <section class="offered" aria-labelledby="offered-h">
+        <h2 id="offered-h" class="card-title">{services.offeredHeading}</h2>
+        <ul class="offered-list">{services.offered.map((s) => <li>{s}</li>)}</ul>
+      </section>
       <p class="prose subs-line">{services.subsLine}</p>
       <Financing />
     </div>

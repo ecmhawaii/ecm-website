@@ -56,15 +56,22 @@ export const business = {
   emailHref: EMAIL ? `mailto:${EMAIL}` : '',
   // Confirmed by Jesse (via Ellard, 2026-11-21).
   veteranOwned: 'Veteran owned',
+  // Confirmed in the Answer Sheet (2026-12-04). Exact wording; no bonding amount anywhere.
+  hawaiianOwned: 'Native Hawaiian owned',
+  familyOperated: 'Family operated',
+  bonding: 'Bonding available',
+  // Text only, no logo (Answer Sheet, 2026-12-04). About credentials and the footer.
+  membership: 'Member, Native Hawaiian Chamber of Commerce',
   // Islands Jesse has confirmed ECM serves (2026-11-21). Drives areaServed in structured data.
   areaServed: ['Oahu', 'Maui', 'Big Island'] as string[],
   islandsLine: 'Oahu, Maui and the Big Island',
-  // Business hours. Empty = nothing shows. Fill from Answer Sheet #31; must match the Google listing.
-  //   text:         shown in the footer next to the phone, e.g. 'Mon to Fri, 7am to 4pm' (no dashes)
-  //   openingHours: schema.org format for the JSON-LD, e.g. ['Mo-Fr 07:00-16:00']
-  // Draft answer for Jesse (2026-11-26), from ECM's Google Business listing: Monday to Friday
-  // 8 AM to 4 PM, Saturday and Sunday closed. Shown with a Draft badge until confirmed.
-  hours: { id: 'footer-hours', confirm: false, text: 'Mon to Fri, 8am to 4pm', openingHours: ['Mo-Fr 08:00-16:00'] as string[] },
+  // Business hours. Empty = nothing shows. Footer, /contact and the JSON-LD all read this one value.
+  //   text:         shown in the footer and on /contact (no dashes)
+  //   openingHours: schema.org format for the JSON-LD. Weekends are by appointment only, so they
+  //                 are not opening hours and stay out of it.
+  // Confirmed in the Answer Sheet (2026-12-04): Monday to Friday 7am to 5pm, weekends by
+  // appointment. The Google Business listing said 8 AM to 4 PM on 2026-11-26: update it to match.
+  hours: { id: 'footer-hours', confirm: true, text: 'Mon to Fri, 7am to 5pm; weekends by appointment', openingHours: ['Mo-Fr 07:00-17:00'] as string[] },
 };
 
 // Clients ECM has built for. Confirmed by Jesse (via Ellard, 2026-11-21). Names only, as text. No logos.
@@ -192,11 +199,9 @@ export const ui = {
   relatedGuide: 'Related guide',
 };
 
-// Credentials strip: confirmed facts only. Shown with a middle dot between items.
-// Draft answer for Jesse (2026-11-26): Ellard says Jesse is Hawaiian; the site may say so only
-// after Jesse's OK. Shown next to every "Veteran owned" (trust strip, About credentials, footer).
-export const hawaiianOwned = { id: 'hawaiian-owned', confirm: false, text: 'Hawaiian owned' };
-export const credentials = [`Hawaii license CT-37929`, business.licenseClass, business.veteranOwned, business.islandsLine];
+// Credentials strip and About credentials: confirmed facts only. Shown with a middle dot between items.
+// Native Hawaiian owned, Family operated and Bonding available: Answer Sheet, 2026-12-04.
+export const credentials = [`Hawaii license CT-37929`, business.licenseClass, business.bonding, business.veteranOwned, business.hawaiianOwned, business.familyOperated, business.islandsLine];
 
 export const howItWorks = {
   eyebrow: 'Process',
@@ -304,6 +309,27 @@ export const services = {
       text: 'Build outs and renovations for retail, office and other commercial spaces.',
       href: '/commercial-tenant-improvements',
     },
+  ],
+  // Services and trades ECM offers (Answer Sheet, 2026-12-04). Shown as a list on /services.
+  offeredHeading: 'Services we offer',
+  offered: [
+    'Commercial build outs',
+    'Warehouses',
+    'New homes',
+    'Luxury homes',
+    'Additions',
+    'ADUs',
+    'Remodels',
+    'Masonry',
+    'Framing (wood and metal)',
+    'Kitchens',
+    'Bathrooms',
+    'Flooring',
+    'Painting',
+    'Roofing',
+    'Drywall',
+    'Welding',
+    'Concrete and driveways',
   ],
   subsLine: 'Plumbing and electrical are done by licensed subcontractors.',
   relatedLabel: 'Recent projects',
@@ -856,12 +882,12 @@ export const planningGuideByType: Record<string, string> = {
 // FAQ blocks, keyed by page. Empty = no FAQ section and no FAQPage structured data.
 // Answers use ONLY confirmed facts. No prices, timelines, permit rules or guarantees.
 const Q = {
-  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii contractor license CT-37929, Class B General Building.' },
+  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii contractor license CT-37929, Class B General Building. Bonding is available.' },
   islands: { q: 'What islands do you serve?', a: 'We work on Oahu, Maui and the Big Island. We are based in Kapolei.' },
   adus: { q: 'Do you build ADUs and ohana units?', a: 'Yes. We build ADUs, ohana units and additions. We handle the build and coordinate permits and inspections.' },
   commercial: { q: 'Do you do commercial build outs?', a: 'Yes. We do build outs and renovations for retail, office and other commercial spaces. We have worked on projects for Longs Drugs, American Cancer Society, Tesla and Buffalo Wild Wings.' },
   plans: { q: "Can you build from my architect's plans?", a: 'Yes. And if you do not have plans yet, we connect you with an architect or designer to draw them.' },
-  // ^ 'we connect you with an architect or designer' is audit claim C29: needs Jesse's yes (Answer Sheet #30).
+  // ^ 'we connect you with an architect or designer' (audit claim C29): confirmed in the Answer Sheet (2026-12-04).
   trades: { q: 'Who does the plumbing and electrical?', a: 'Licensed subcontractors. Our crews are backed by licensed subcontractors for plumbing, electrical and other trades.' },
   estimate: { q: 'How do I get an estimate?', a: copy(siteVisitCopy.faqEstimate) },
   callback: { q: 'How fast will you call me back?', a: "We'll call you back within one business day." },
