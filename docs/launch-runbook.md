@@ -154,7 +154,10 @@ Facts today:
    - In `site.config.mjs`, set `SITE = 'https://www.ecmhawaii.com'`.
    - In `public/robots.launch.txt`, change the last line to `Sitemap: https://www.ecmhawaii.com/sitemap-index.xml`.
    - **Verify:** `check:launch` (step 2.6) passes. It fails if the robots Sitemap line does not match `SITE`.
-3. **Turn off noindex.** In `site.config.mjs`, set `SITE_NOINDEX = false`.
+3. **Turn off noindex and set the legal effective date.** Both in `site.config.mjs`.
+   - Set `SITE_NOINDEX = false`.
+   - Set `LEGAL_EFFECTIVE_DATE` to the launch date, the day of the production deploy, as `'YYYY-MM-DD'`. One value sets the effective date on both `/privacy` and `/terms`. If the launch moves to another day, change it before the production deploy.
+   - **Verify:** the production build no longer prints the `LEGAL_EFFECTIVE_DATE is not set` warning, and `/privacy` and `/terms` on the deploy preview show `Effective date:` with the launch date.
 4. **Swap robots.txt.** Copy the launch file over the blocking one:
 
    ```bash

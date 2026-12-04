@@ -2,7 +2,7 @@
 // item remains. Run it before asking for the launch merge.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { SITE, SITE_NOINDEX } from '../site.config.mjs';
+import { SITE, SITE_NOINDEX, LEGAL_EFFECTIVE_DATE } from '../site.config.mjs';
 
 const DIST = 'dist';
 if (!existsSync(DIST)) { console.error('check:launch: dist/ not found. Run npm run build first.'); process.exit(2); }
@@ -107,19 +107,8 @@ for (const u of unconfirmed) {
   else if (u.revised) warnings.push(`Not confirmed (production keeps the old wording): ${u.id} (${u.where})`);
   else warnings.push(`Not confirmed (left out of production): ${u.id} (${u.where})`);
 }
-// 8. A confirmed privacy or terms page needs its effective date (src/content/legal.ts).
-const legalLines = readFileSync('src/content/legal.ts', 'utf8').split('\n');
-for (const id of LAUNCH_BLOCKING) {
-  const start = legalLines.findIndex((l) => l.includes(`id: '${id}'`));
-  if (start === -1) { blockers.push(`${id} not found in src/content/legal.ts`); continue; }
-  const confirmed = /\bconfirm:\s*true\b/.test(legalLines[start]);
-  let effective = '';
-  for (let i = start + 1; i < legalLines.length && !/^export const/.test(legalLines[i]); i++) {
-    const m = legalLines[i].match(/^\s*effectiveDate:\s*'([^']*)'/);
-    if (m) { effective = m[1]; break; }
-  }
-  if (confirmed && !effective.trim()) blockers.push(`${id} is confirmed but has no effective date (effectiveDate in src/content/legal.ts:${start + 1}).`);
-}
+// 8. Privacy and terms effective date: one value, LEGAL_EFFECTIVE_DATE in site.config.mjs (launch day).
+if (!LEGAL_EFFECTIVE_DATE) blockers.push('LEGAL_EFFECTIVE_DATE is empty in site.config.mjs: set it to the launch date (YYYY-MM-DD) before the production deploy (docs/launch-runbook.md step 2.3).');
 
 const draftInBuild = pages.filter((p) => p.html.includes('data-draft='));
 if (draftInBuild.length) {

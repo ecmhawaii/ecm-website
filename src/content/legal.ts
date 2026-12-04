@@ -11,6 +11,7 @@
 // - step counter: docs/funnel-counter.md
 // Links in text use [label](/path) and only point to pages on this site; **text** is bold.
 import { business } from './site';
+import { LEGAL_EFFECTIVE_DATE } from '../../site.config.mjs';
 
 export type LegalSection = { heading: string; paragraphs?: string[]; list?: string[]; after?: string[] };
 
@@ -19,9 +20,23 @@ export const legalUi = {
   draftNote: 'This page is a draft and is not in effect.',
   // Shown at the top of the page; "Changes" sections point to it.
   updatedLabel: 'Last updated',
-  // Shown only once the page's effectiveDate is set (when Jesse confirms it).
+  // Shown only once LEGAL_EFFECTIVE_DATE is set in site.config.mjs (launch day).
   effectiveLabel: 'Effective date',
 };
+
+// LEGAL_EFFECTIVE_DATE ('YYYY-MM-DD' or '') as page text and a datetime value. Empty stays empty
+// (no date line). A malformed value stops the build rather than print a wrong date.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function effectiveDate(iso: string): { text: string; iso: string } {
+  if (!iso) return { text: '', iso: '' };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  if (!m || !d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) {
+    throw new Error(`LEGAL_EFFECTIVE_DATE in site.config.mjs must be 'YYYY-MM-DD' or '', got '${iso}'.`);
+  }
+  return { text: `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`, iso };
+}
+const effective = effectiveDate(LEGAL_EFFECTIVE_DATE);
 
 export const privacyPage = { id: 'privacy-page', confirm: false,
   path: '/privacy',
@@ -31,9 +46,9 @@ export const privacyPage = { id: 'privacy-page', confirm: false,
   navLabel: 'Privacy Policy',
   updated: 'November 26, 2026',
   updatedISO: '2026-11-26',
-  // Filled when Jesse confirms the page; check:launch blocks a confirmed page without it.
-  effectiveDate: '',
-  effectiveDateISO: '',
+  // One launch-day date for both pages: LEGAL_EFFECTIVE_DATE in site.config.mjs.
+  effectiveDate: effective.text,
+  effectiveDateISO: effective.iso,
   intro: 'This policy applies to the pages and forms on ecmhawaii.com.',
   sections: [
     {
@@ -159,9 +174,9 @@ export const termsPage = { id: 'terms-page', confirm: false,
   navLabel: 'Terms',
   updated: 'November 26, 2026',
   updatedISO: '2026-11-26',
-  // Filled when Jesse confirms the page; check:launch blocks a confirmed page without it.
-  effectiveDate: '',
-  effectiveDateISO: '',
+  // One launch-day date for both pages: LEGAL_EFFECTIVE_DATE in site.config.mjs.
+  effectiveDate: effective.text,
+  effectiveDateISO: effective.iso,
   intro: 'These terms apply to the pages and forms on ecmhawaii.com, the website of Elite Construction Management LLC (ECM).',
   sections: [
     {
