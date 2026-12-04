@@ -1,7 +1,8 @@
 // Privacy Policy, Terms and the consent lines on the forms (2026-11-25).
-// ALL DRAFTS: confirm:false (see src/lib/draft.ts). They show on deploy previews with a Draft
-// badge and are left out of production. Unconfirmed privacy and terms pages block launch in
-// check:launch. Legal wording: review by Jesse's attorney before confirming (workspace rule 7).
+// Confirmed by Ellard, 2026-12-04 (ECM Standing Decision): both pages, the form agreement lines
+// and the SMS consent text. Contact route: the contact form plus the site phone (business.phoneDisplay,
+// so it follows a phone number change). No email address. No attorney review is recorded here.
+// The effective date is LEGAL_EFFECTIVE_DATE in site.config.mjs, set on launch day.
 //
 // Facts only, from how the site is built:
 // - forms: src/pages/start-your-project.astro, contact.astro, subcontractors.astro and
@@ -38,7 +39,7 @@ function effectiveDate(iso: string): { text: string; iso: string } {
 }
 const effective = effectiveDate(LEGAL_EFFECTIVE_DATE);
 
-export const privacyPage = { id: 'privacy-page', confirm: false,
+export const privacyPage = { id: 'privacy-page', confirm: true,
   path: '/privacy',
   title: 'Privacy Policy | Elite Construction Management',
   description: 'What the forms on this site collect, where that information goes, who helps us handle it, text message consent and your choices.',
@@ -161,12 +162,12 @@ export const privacyPage = { id: 'privacy-page', confirm: false,
     },
     {
       heading: 'Questions',
-      paragraphs: ['For questions about this policy or your information, use the [contact page](/contact).'],
+      paragraphs: [`For questions about this policy or your information, use the [contact page](/contact) or call ${business.phoneDisplay}.`],
     },
   ] as LegalSection[],
 };
 
-export const termsPage = { id: 'terms-page', confirm: false,
+export const termsPage = { id: 'terms-page', confirm: true,
   path: '/terms',
   title: 'Terms | Elite Construction Management',
   description: 'Terms for using the Elite Construction Management website and its forms, including the ECM project texts program.',
@@ -246,7 +247,7 @@ export const termsPage = { id: 'terms-page', confirm: false,
     },
     {
       heading: 'Questions',
-      paragraphs: ['For questions about these terms, use the [contact page](/contact).'],
+      paragraphs: [`For questions about these terms, use the [contact page](/contact) or call ${business.phoneDisplay}.`],
     },
   ] as LegalSection[],
 };
@@ -254,7 +255,7 @@ export const termsPage = { id: 'terms-page', confirm: false,
 // Agreement line, directly above each form's submit button (2026-11-26).
 // Rendered as: "By clicking <button label>, you agree to the website Terms. Our Privacy Policy
 // explains how we handle your information." The estimate form adds `estimateExtra`.
-export const formAgreement = { id: 'form-agreement', confirm: false,
+export const formAgreement = { id: 'form-agreement', confirm: true,
   byClicking: 'By clicking',
   agree: ', you agree to the website',
   terms: 'Terms',
@@ -267,7 +268,7 @@ export const formAgreement = { id: 'form-agreement', confirm: false,
 // Separate, unchecked, optional SMS consent box on the estimate form's phone step.
 // `version` goes into the estimate form's form-version field, so the lead log records which
 // consent wording was shown. Change it whenever the label changes.
-export const smsConsent = { id: 'sms-consent', confirm: false,
+export const smsConsent = { id: 'sms-consent', confirm: true,
   version: 'sms-2026-11-26',
   name: 'sms-ok',
   value: 'Yes',
