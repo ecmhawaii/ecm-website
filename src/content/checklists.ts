@@ -1,4 +1,6 @@
 // Printable checklists (2026-11-25), one per source page: the 3 guides and /adu-oahu.
+// 2026-12-04: the 4 checklists, the thank you link and the /adu-oahu lines confirmed by Ellard
+// (Standing Decision). Only cost-soft-costs stays confirm:false (no source).
 //
 // Rules for items:
 // - Built only from sentences already on the source page, word for word (a whole sentence or a
@@ -54,14 +56,14 @@ export const checklistUi = {
 };
 
 // Thank you page text after a checklist request (/thank-you?form=checklist&c=<slug>).
-export const checklistThanks = { id: 'checklist-thanks', confirm: false,
+export const checklistThanks = { id: 'checklist-thanks', confirm: true,
   text: 'Thanks. Your checklist is ready.',
   openLabel: 'Open your checklist',
   estimateButton: 'Start your estimate',
 };
 
 export const checklists: Checklist[] = [
-  { id: 'checklist-hiring', confirm: false,
+  { id: 'checklist-hiring', confirm: true,
     n: 1,
     slug: 'hiring-a-general-contractor-in-hawaii',
     sourcePath: '/guides/hiring-a-general-contractor-in-hawaii',
@@ -104,7 +106,8 @@ export const checklists: Checklist[] = [
           { id: 'hiring-pay', confirm: true, text: "DCCA's advice is to never pay all of the money up front, to tie payments to completed work and to hold back 5 to 10 percent until all work is done." },
           // Source (Step 5, cited [3]): "It also suggests getting a receipt for every payment, putting change orders in writing, and collecting lien releases from subcontractors and suppliers as they are paid."
           // CHANGED: "It" became "DCCA" so the item stands alone; lien releases are legal content (audit finding 17).
-          { id: 'hiring-receipts', confirm: false, text: 'DCCA also suggests getting a receipt for every payment, putting change orders in writing, and collecting lien releases from subcontractors and suppliers as they are paid.' },
+          // Confirmed by Ellard 2026-12-04: sourced to DCCA RICO "Top 10 Tips for Construction Projects" (guide source [3]).
+          { id: 'hiring-receipts', confirm: true, text: 'DCCA also suggests getting a receipt for every payment, putting change orders in writing, and collecting lien releases from subcontractors and suppliers as they are paid.' },
         ],
       },
       {
@@ -124,7 +127,7 @@ export const checklists: Checklist[] = [
       },
     ],
   },
-  { id: 'checklist-cost', confirm: false,
+  { id: 'checklist-cost', confirm: true,
     n: 2,
     slug: 'cost-to-build-a-house-in-hawaii',
     sourcePath: '/guides/cost-to-build-a-house-in-hawaii',
@@ -146,6 +149,7 @@ export const checklists: Checklist[] = [
           { id: 'cost-tax', confirm: true, text: 'Ask your contractor how the tax is shown in the contract price.' },
           // Source (7. Required features, cited [6]): "DPP says solar water heaters are required for new single-family dwellings. It also says homes generally need one parking space per 1,000 square feet and that paved areas cannot exceed 75 percent of the lot."
           { id: 'cost-features', confirm: true, text: 'DPP says solar water heaters are required for new single-family dwellings. It also says homes generally need one parking space per 1,000 square feet and that paved areas cannot exceed 75 percent of the lot.' },
+          // Stays confirm:false (2026-12-04): no source in the repo for this sentence.
           // Source (What does that number include, uncited, audit finding 30): "In construction budgeting, land, design and engineering fees, permit fees and financing are usually counted separately as soft costs, so budget for those on top."
           { id: 'cost-soft-costs', confirm: false, text: 'In construction budgeting, land, design and engineering fees, permit fees and financing are usually counted separately as soft costs, so budget for those on top.' },
         ],
@@ -166,7 +170,7 @@ export const checklists: Checklist[] = [
       },
     ],
   },
-  { id: 'checklist-bathroom', confirm: false,
+  { id: 'checklist-bathroom', confirm: true,
     n: 3,
     slug: 'bathroom-remodel-cost-honolulu',
     sourcePath: '/guides/bathroom-remodel-cost-honolulu',
@@ -217,7 +221,7 @@ export const checklists: Checklist[] = [
       },
     ],
   },
-  { id: 'checklist-adu', confirm: false,
+  { id: 'checklist-adu', confirm: true,
     n: 4,
     slug: 'adu-oahu',
     sourcePath: '/adu-oahu',
@@ -231,21 +235,21 @@ export const checklists: Checklist[] = [
         heading: 'What an ADU or ohana unit project involves',
         items: [
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Talking through how you plan to use the new unit and what fits on your lot."
-          { id: 'adu-use-and-lot', confirm: false, text: 'Talking through how you plan to use the new unit and what fits on your lot.' },
+          { id: 'adu-use-and-lot', confirm: true, text: 'Talking through how you plan to use the new unit and what fits on your lot.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Plans from your architect or designer."
-          { id: 'adu-plans', confirm: false, text: 'Plans from your architect or designer.' },
+          { id: 'adu-plans', confirm: true, text: 'Plans from your architect or designer.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Permit applications and plan review."
-          { id: 'adu-permits', confirm: false, text: 'Permit applications and plan review.' },
+          { id: 'adu-permits', confirm: true, text: 'Permit applications and plan review.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Site work, utilities and foundation."
-          { id: 'adu-site-work', confirm: false, text: 'Site work, utilities and foundation.' },
+          { id: 'adu-site-work', confirm: true, text: 'Site work, utilities and foundation.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Framing, roofing, windows and doors."
-          { id: 'adu-framing', confirm: false, text: 'Framing, roofing, windows and doors.' },
+          { id: 'adu-framing', confirm: true, text: 'Framing, roofing, windows and doors.' },
           // Source (/adu-oahu list; claim C23 "Plumbing and electrical are done by licensed subcontractors" is OK in the audit): "Plumbing and electrical by licensed subcontractors."
           { id: 'adu-licensed-subs', confirm: true, text: 'Plumbing and electrical by licensed subcontractors.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Insulation, drywall, flooring, cabinets and finishes."
-          { id: 'adu-finishes', confirm: false, text: 'Insulation, drywall, flooring, cabinets and finishes.' },
+          { id: 'adu-finishes', confirm: true, text: 'Insulation, drywall, flooring, cabinets and finishes.' },
           // Source (/adu-oahu list, DRAFT service copy, not cleared): "Inspections through final."
-          { id: 'adu-inspections', confirm: false, text: 'Inspections through final.' },
+          { id: 'adu-inspections', confirm: true, text: 'Inspections through final.' },
         ],
       },
     ],

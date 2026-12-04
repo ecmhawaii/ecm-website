@@ -15,7 +15,7 @@ const s = estimate.steps;
 const noPoints = (labels: string[]) => labels.map((label) => ({ label, points: 0 }));
 const timelinePoints: Record<string, number> = { 'As soon as possible': 2, '1 to 3 months': 2, '3 to 6 months': 1, '6 months or more': 0, 'Just planning': 0 };
 
-export const readiness = { id: 'readiness-tool', confirm: false,
+export const readiness = { id: 'readiness-tool', confirm: true,
   path: '/tools/project-readiness',
   title: 'Project Readiness Check | Elite Construction Management',
   description: 'Eight multiple choice questions about your Hawaii building project, with next steps for where you are. Your answers stay in your browser.',

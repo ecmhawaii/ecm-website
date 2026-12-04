@@ -26,15 +26,15 @@ const phoneLive = PHONE !== PHONE_PLACEHOLDER && phoneDigits.length === 10;
 
 // Site visit wording (2026-11-26): a site visit is one possible next step, not a promise to every
 // lead. Each line keeps the old wording in `was`; production uses it until the new text is
-// confirmed (see `copy` in src/lib/draft.ts).
+// confirmed (see `copy` in src/lib/draft.ts). All confirmed by Ellard, 2026-12-04 (Standing Decision).
 export const siteVisitCopy = {
-  estimateIntro: { id: 'copy-estimate-intro', confirm: false, was: 'Tell us a little about your project. We will get back to you to set up a site visit.', text: 'Tell us a little about your project. We will get back to you about next steps, which may include a site visit.' },
-  estimateMeta: { id: 'copy-estimate-meta', confirm: false, was: 'Tell us about your project and Elite Construction Management will follow up to schedule a site visit.', text: 'Tell us about your project and Elite Construction Management will follow up about next steps.' },
-  ctaBand: { id: 'copy-cta-band', confirm: false, was: 'Tell us what you have in mind and we will follow up to set up a site visit.', text: 'Tell us what you have in mind and we will follow up about next steps, which may include a site visit.' },
-  contactEstimate: { id: 'copy-contact-estimate', confirm: false, was: 'Tell us about your project and we will follow up to set up a site visit.', text: 'Tell us about your project and we will follow up about next steps, which may include a site visit.' },
-  thanksText: { id: 'copy-thanks-text', confirm: false, was: 'We received your request and will contact you to schedule a site visit.', text: 'We received your request and will contact you about next steps, which may include a site visit.' },
-  thanksStep: { id: 'copy-thanks-step', confirm: false, was: 'We schedule a site visit.', text: 'If it is a fit, we schedule a site visit.' },
-  faqEstimate: { id: 'copy-faq-estimate', confirm: false, was: 'Fill out the estimate form, or send us a message on the contact page. We will follow up to set up a site visit, walk the property with you and talk through scope, budget and timing.', text: 'Fill out the estimate form, or send us a message on the contact page. We will follow up about next steps. That may include a site visit to walk the property with you and talk through scope, budget and timing.' },
+  estimateIntro: { id: 'copy-estimate-intro', confirm: true, was: 'Tell us a little about your project. We will get back to you to set up a site visit.', text: 'Tell us a little about your project. We will get back to you about next steps, which may include a site visit.' },
+  estimateMeta: { id: 'copy-estimate-meta', confirm: true, was: 'Tell us about your project and Elite Construction Management will follow up to schedule a site visit.', text: 'Tell us about your project and Elite Construction Management will follow up about next steps.' },
+  ctaBand: { id: 'copy-cta-band', confirm: true, was: 'Tell us what you have in mind and we will follow up to set up a site visit.', text: 'Tell us what you have in mind and we will follow up about next steps, which may include a site visit.' },
+  contactEstimate: { id: 'copy-contact-estimate', confirm: true, was: 'Tell us about your project and we will follow up to set up a site visit.', text: 'Tell us about your project and we will follow up about next steps, which may include a site visit.' },
+  thanksText: { id: 'copy-thanks-text', confirm: true, was: 'We received your request and will contact you to schedule a site visit.', text: 'We received your request and will contact you about next steps, which may include a site visit.' },
+  thanksStep: { id: 'copy-thanks-step', confirm: true, was: 'We schedule a site visit.', text: 'If it is a fit, we schedule a site visit.' },
+  faqEstimate: { id: 'copy-faq-estimate', confirm: true, was: 'Fill out the estimate form, or send us a message on the contact page. We will follow up to set up a site visit, walk the property with you and talk through scope, budget and timing.', text: 'Fill out the estimate form, or send us a message on the contact page. We will follow up about next steps. That may include a site visit to walk the property with you and talk through scope, budget and timing.' },
 };
 
 export const business = {

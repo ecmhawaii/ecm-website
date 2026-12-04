@@ -146,7 +146,7 @@ Facts today:
 
 1. **Final preview sign-off.** (Ellard, then Jesse)
    - Open the deploy preview of the launch pull request on a phone and a computer.
-   - Click through all 14 sitemap pages and the 3 guides, the phone link and the photo galleries.
+   - Click through all 18 sitemap pages (the guides, /privacy, /terms and the readiness check included), the phone link and the photo galleries.
    - Do not submit the forms on the preview.
    - Send Jesse the link.
    - **Verify:** Jesse's "OK to launch" text is saved.
@@ -181,7 +181,7 @@ Facts today:
      grep -l 'name="robots"' dist/*.html dist/guides/*.html
      ```
 
-   - `dist/sitemap-0.xml` should list 14 URLs, all on the primary host.
+   - `dist/sitemap-0.xml` should list 18 URLs, all on the primary host.
 7. **Open the pull request to `main`.**
    - The description lists every change.
    - Claude never merges.
@@ -359,7 +359,7 @@ Keep the redirects for at least a year (Google's site move guidance).
      curl -s https://www.ecmhawaii.com/ | grep -c 'name="robots"'
      ```
 
-   - **Verify:** 14 lines starting with `200`, then `0`. For option B, use `https://ecmhawaii.com` in both commands.
+   - **Verify:** 18 lines starting with `200`, then `0`. For option B, use `https://ecmhawaii.com` in both commands.
 2. **One form test.** (Ellard; the only form submission in this runbook)
    1. Tell Bleys first that a test lead is coming, so nobody calls it. Website leads go to Ellard and Bleys.
    2. On the live site, submit the estimate form once. Use your own details and "TEST launch check, please ignore" in the notes.
@@ -375,7 +375,7 @@ Keep the redirects for at least a year (Google's site move guidance).
    3. **Verify:** both messages arrive and neither lands in spam. This proves MX, SPF and DKIM were not touched.
 4. **Search Console.** (Ellard, as Owner)
    1. **Sitemaps report.** If the old builder's sitemap is listed (for example `https://www.ecmhawaii.com/sitemap.xml`), remove it. Add `https://www.ecmhawaii.com/sitemap-index.xml` (option A) or `https://ecmhawaii.com/sitemap-index.xml` (option B) and submit.
-      - **Verify:** status Success; 14 discovered pages after it is processed.
+      - **Verify:** status Success; 18 discovered pages after it is processed.
    2. **URL Inspection.** Inspect the home page, run Test live URL, then Request indexing. Repeat for `/portfolio` and `/start-your-project`.
    3. **Do not use** the Change of Address tool. Google says it is not for www to bare moves.
    4. **Do not delete** the verification TXT record.
@@ -393,7 +393,7 @@ Keep the redirects for at least a year (Google's site move guidance).
       npm ci && npm run build && node scripts/indexnow-submit.mjs --yes
       ```
 
-   3. **Verify:** it prints `submitting 14 URLs for <host>` and then `HTTP 200` or `HTTP 202`. The script refuses to run while noindex is on or robots.txt blocks crawlers. Any other status usually means the key file is not reachable or `SITE` does not match the host that is live.
+   3. **Verify:** it prints `submitting 18 URLs for <host>` and then `HTTP 200` or `HTTP 202`. The script refuses to run while noindex is on or robots.txt blocks crawlers. Any other status usually means the key file is not reachable or `SITE` does not match the host that is live.
    4. Ping again only when pages change.
 6. **Old builder site.** (Ellard)
    1. **Launch day:** confirm both names now answer with `server: Netlify` (the curl check in section 5). Also check from a phone on cellular data, which uses different DNS caches. Leave the builder site itself alone today.
