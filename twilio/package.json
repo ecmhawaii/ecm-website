@@ -1,0 +1,5 @@
+{
+  "//": "Local tests only (tests/twilio-functions.test.mts). Twilio Functions run these files as CommonJS; nothing here is deployed by the site build.",
+  "private": true,
+  "type": "commonjs"
+}
