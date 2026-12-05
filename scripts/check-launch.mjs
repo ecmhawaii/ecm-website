@@ -82,7 +82,14 @@ if (!phoneLine || !phoneValue || phoneValue === placeholder || phoneDigits.lengt
   blockers.push('Set the ECM Twilio number before launch.' + (placeholderPages.length ? ` (phone placeholder on ${placeholderPages.length} pages; PHONE in src/content/site.ts)` : ' (PHONE in src/content/site.ts)'));
 } else if (phoneDigits === GOOGLE_LISTING_DIGITS) {
   blockers.push("PHONE is ECM's Google listing number. Switch to the Twilio sales line before launch so website calls go to Ellard and Bleys (Standing Decision: website leads belong to Ellard and Bleys).");
+} else {
+  // Twilio sales line set (2026-12-04). No built page may still carry the old listing number.
+  const oldNumber = /987[\s.-]?5782/;
+  const oldPages = pages.filter((p) => oldNumber.test(p.html));
+  if (oldPages.length) blockers.push(`Old phone number 987-5782 still in the build on ${oldPages.length} pages: ${oldPages.map((p) => p.path).join(', ')}`);
 }
+// Manual, not checked by this script: the call routing (docs/launch-runbook.md step 1.8).
+if (phoneValue && phoneValue !== placeholder) notes.push(`MANUAL before launch: test call to ${phoneValue} rings Ellard, Bleys and Diego, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).`);
 
 // 7. Draft gating (src/lib/draft.ts). Every confirm:false item is listed. Privacy and terms
 // pages that are not confirmed are blockers (the forms and the SMS program link to them);
