@@ -830,25 +830,9 @@ export const guidesHub = {
   intro: 'Plain guides to building and remodeling in Hawaii, based on published sources and checked on the date shown.',
 };
 
-export const guides: Guide[] = [
-  {
-    slug: 'adu-oahu',
-    status: 'draft',
-    title: 'ADUs on Oahu: A Planning Guide | Elite Construction Management',
-    description: 'A planning guide to building an ADU or ohana unit on Oahu, from Elite Construction Management.',
-    h1: 'Building an ADU on Oahu',
-    intro: '',
-    sections: [
-      { id: 'adu-or-ohana', heading: 'ADU or ohana unit', body: [] },
-      { id: 'lot', heading: 'Is your lot a fit', body: [] },
-      { id: 'design', heading: 'Design and plans', body: [] },
-      { id: 'permits', heading: 'Permits', body: [] },
-      { id: 'costs', heading: 'Costs to plan for', body: [] },
-      { id: 'build', heading: 'The build and inspections', body: [] },
-      { id: 'questions', heading: 'Questions to ask a contractor', body: [] },
-    ],
-  },
-];
+// No draft guides. The ADU guide placeholder (slug adu-oahu, never built outside dev) became the
+// final guide src/content/guides/adu-ohana-unit-rules-oahu.md on 2026-12-05.
+export const guides: Guide[] = [];
 
 export const guidePath = (slug: string) => `/guides/${slug}`;
 
@@ -866,6 +850,8 @@ export const draftPaths = [
 export const relatedGuides: Record<string, { slug: string; afterSection?: string }> = {
   remodeling: { slug: 'bathroom-remodel-cost-honolulu', afterSection: 'bathrooms' },
   customHomes: { slug: 'cost-to-build-a-house-in-hawaii', afterSection: 'what-it-involves' },
+  // /adu-oahu is the service page; the guide is the information page. They link to each other.
+  adu: { slug: 'adu-ohana-unit-rules-oahu', afterSection: 'what-it-involves' },
   estimate: { slug: 'hiring-a-general-contractor-in-hawaii' },
 };
 
@@ -873,8 +859,8 @@ export const relatedGuides: Record<string, { slug: string; afterSection?: string
 // Only final guides are linked; a draft entry falls back to `default`.
 export const planningGuideByType: Record<string, string> = {
   'Custom home': 'cost-to-build-a-house-in-hawaii',
-  'ADU or ohana unit': 'adu-oahu',
-  Addition: 'adu-oahu',
+  'ADU or ohana unit': 'adu-ohana-unit-rules-oahu',
+  Addition: 'adu-ohana-unit-rules-oahu',
   'Bathroom remodel': 'bathroom-remodel-cost-honolulu',
   default: 'hiring-a-general-contractor-in-hawaii',
 };
@@ -904,7 +890,6 @@ export const faqs: Record<string, Array<{ q: string; a: string }>> = {
   customHomes: [Q.plans, Q.permitsSubs, Q.trades, Q.islands],
   remodeling: [Q.remodels, Q.smallJobs, Q.trades, Q.estimate],
   commercial: [Q.commercial, Q.licensed, Q.islands, Q.trades],
-  'guide:adu-oahu': [],
   // Final guides take their FAQ from the ## FAQ section of their Markdown file.
 };
 

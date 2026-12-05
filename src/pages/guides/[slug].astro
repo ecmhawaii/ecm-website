@@ -8,7 +8,7 @@ import Faq from '../../components/Faq.astro';
 import EstimateBand from '../../components/EstimateBand.astro';
 import EstimateButton from '../../components/EstimateButton.astro';
 import ChecklistOffer from '../../components/ChecklistOffer.astro';
-import { guides as draftGuides, guidesHub, guidePath, guidesPublished, ui } from '../../content/site';
+import { guides as draftGuides, guidesHub, guidePath, ui } from '../../content/site';
 import { finalGuides } from '../../lib/guides';
 import { faqSchema, faqSchemaFromItems, articleSchema } from '../../lib/schema';
 
@@ -29,7 +29,7 @@ const crumbs = [
   { name: h1, path },
 ];
 const schema = final
-  ? [articleSchema({ h1: final.h1, description: final.description, checkedISO: final.checkedISO, publishedISO: guidesPublished, path, image: final.bodyHtml.match(/<img[^>]+src="([^"]+)"/)?.[1] }), ...faqSchemaFromItems(final.faq)]
+  ? [articleSchema({ h1: final.h1, description: final.description, checkedISO: final.checkedISO > final.publishedISO ? final.checkedISO : final.publishedISO, publishedISO: final.publishedISO, path, image: final.bodyHtml.match(/<img[^>]+src="([^"]+)"/)?.[1] }), ...faqSchemaFromItems(final.faq)]
   : faqSchema(`guide:${slug}`);
 ---
 {final ? (

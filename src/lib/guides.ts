@@ -10,9 +10,9 @@
 //   - gives each source an id (source-N) and adds rel="noopener" to external links
 //   - wraps tables in a horizontal scroll container (the table scrolls, not the page)
 // It throws (failing the build) instead of guessing if the structure is not as expected.
-import { guides as draftGuides, guidePath, guidesHub } from '../content/site';
+import { business, guides as draftGuides, guidePath, guidesHub, guidesPublished } from '../content/site';
 
-type Frontmatter = { slug: string; status: string; title: string; description: string; h1: string; checked: string | Date };
+type Frontmatter = { slug: string; status: string; title: string; description: string; h1: string; checked: string | Date; published?: string | Date };
 type MdModule = { frontmatter: Frontmatter; compiledContent: () => string | Promise<string> };
 
 export type FaqItem = { q: string; aHtml: string; aText: string };
@@ -24,6 +24,7 @@ export type FinalGuide = {
   h1: string;
   checkedISO: string; // 2026-11-22
   checkedLabel: string; // November 22, 2026
+  publishedISO: string; // frontmatter `published`, else guidesPublished (the first 3 guides)
   bodyHtml: string;
   faqHeading: string;
   faq: FaqItem[];
@@ -54,6 +55,11 @@ function linkCitations(html: string, slug: string, sourceCount: number): string 
   });
 }
 
+// {SITE_PHONE} in a guide is the site phone setting (business in site.ts), never a typed number:
+// a tel: link while the number is live, plain text otherwise.
+const sitePhone = (html: string) =>
+  html.replaceAll('{SITE_PHONE}', business.phoneHref ? `<a href="${business.phoneHref}">${business.phoneDisplay}</a>` : business.phoneDisplay);
+
 const externalRel = (html: string) =>
   html.replace(/<a href="(https?:\/\/[^"]+)"(?![^>]*\brel=)/g, '<a href="$1" rel="noopener"');
 
@@ -79,7 +85,8 @@ async function build(mod: MdModule): Promise<FinalGuide> {
   if (fm.status !== 'final') fail(slug, `status is "${fm.status}", expected "final"`);
   for (const k of ['title', 'description', 'h1', 'checked'] as const) if (!fm[k]) fail(slug, `missing frontmatter "${k}"`);
 
-  const html = await mod.compiledContent();
+  const html = sitePhone(await mod.compiledContent());
+  if (/\{[A-Z_]+\}/.test(html)) fail(slug, `unknown placeholder ${html.match(/\{[A-Z_]+\}/)![0]}`);
   const faqAt = html.search(/<h2 id="faq">/);
   const srcAt = html.search(/<h2 id="sources">/);
   if (faqAt < 0 || srcAt < 0 || srcAt < faqAt) fail(slug, 'expected "## FAQ" followed by "## Sources"');
@@ -120,15 +127,19 @@ async function build(mod: MdModule): Promise<FinalGuide> {
   if (Number.isNaN(d.getTime())) fail(slug, `checked "${fm.checked}" is not a date`);
   const checkedISO = d.toISOString().slice(0, 10);
   const checkedLabel = d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
+  const pubRaw = fm.published instanceof Date ? fm.published.toISOString() : fm.published ? String(fm.published) : guidesPublished;
+  const pub = new Date(/^\d{4}-\d{2}-\d{2}$/.test(pubRaw) ? `${pubRaw}T00:00:00Z` : pubRaw);
+  if (Number.isNaN(pub.getTime())) fail(slug, `published "${fm.published}" is not a date`);
+  const publishedISO = pub.toISOString().slice(0, 10);
 
-  return { slug, status: 'final', title: fm.title, description: fm.description, h1: fm.h1, checkedISO, checkedLabel, bodyHtml, faqHeading, faq, sourcesHtml, sourcesHeading, toc };
+  return { slug, status: 'final', title: fm.title, description: fm.description, h1: fm.h1, checkedISO, checkedLabel, publishedISO, bodyHtml, faqHeading, faq, sourcesHtml, sourcesHeading, toc };
 }
 
 const modules = import.meta.glob<MdModule>('../content/guides/*.md', { eager: true });
 export const finalGuides: FinalGuide[] = await Promise.all(Object.values(modules).map(build));
 
 // Order on the hub and in the footer.
-const ORDER = ['hiring-a-general-contractor-in-hawaii', 'cost-to-build-a-house-in-hawaii', 'bathroom-remodel-cost-honolulu'];
+const ORDER = ['hiring-a-general-contractor-in-hawaii', 'cost-to-build-a-house-in-hawaii', 'bathroom-remodel-cost-honolulu', 'adu-ohana-unit-rules-oahu'];
 const rank = (slug: string) => { const i = ORDER.indexOf(slug); return i < 0 ? 99 : i; };
 finalGuides.sort((a, b) => rank(a.slug) - rank(b.slug));
 
