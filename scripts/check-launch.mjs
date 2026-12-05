@@ -1,5 +1,6 @@
 // Launch gate. `npm run check:launch` builds the site, then FAILS while any draft-only
 // item remains. Run it before asking for the launch merge.
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE, SITE_NOINDEX, LEGAL_EFFECTIVE_DATE } from '../site.config.mjs';
@@ -83,13 +84,20 @@ if (!phoneLine || !phoneValue || phoneValue === placeholder || phoneDigits.lengt
 } else if (phoneDigits === GOOGLE_LISTING_DIGITS) {
   blockers.push("PHONE is ECM's Google listing number. Switch to the Twilio sales line before launch so website calls go to Ellard and Bleys (Standing Decision: website leads belong to Ellard and Bleys).");
 } else {
-  // Twilio sales line set (2026-12-04). No built page may still carry the old listing number.
+  // Sales line set. No built page may still carry the old listing number.
   const oldNumber = /987[\s.-]?5782/;
   const oldPages = pages.filter((p) => oldNumber.test(p.html));
   if (oldPages.length) blockers.push(`Old phone number 987-5782 still in the build on ${oldPages.length} pages: ${oldPages.map((p) => p.path).join(', ')}`);
 }
+// Numbers that must never be on the site (2026-12-05: a personal cell was published by mistake).
+// Stored as SHA-256 of the 10 digits, so the number itself is not in this public repo.
+const BLOCKED_NUMBER_HASHES = ['97bcbe993bf3e711e12aa68607ca6f590076e1aa45594d1a98216bbcb44d0613'];
+const phoneLike = /(?:tel:\+?1?|\+1[\s.-]?|\b1[\s.-])?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})\b/g;
+const blockedPages = pages.filter((p) => [...p.html.matchAll(phoneLike)].some((m) =>
+  BLOCKED_NUMBER_HASHES.includes(createHash('sha256').update(m[1] + m[2] + m[3]).digest('hex'))));
+if (blockedPages.length) blockers.push(`A blocked phone number (a personal cell) is in the build on ${blockedPages.length} pages: ${blockedPages.map((p) => p.path).join(', ')}. Check PHONE in src/content/site.ts.`);
 // Manual, not checked by this script: the call routing (docs/launch-runbook.md step 1.8).
-if (phoneValue && phoneValue !== placeholder) notes.push(`MANUAL before launch: test call to ${phoneValue} rings Ellard, Bleys and Diego, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).`);
+notes.push('MANUAL before launch: test call to the sales line number rings Ellard, Bleys and Diego, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).');
 
 // 7. Draft gating (src/lib/draft.ts). Every confirm:false item is listed. Privacy and terms
 // pages that are not confirmed are blockers (the forms and the SMS program link to them);

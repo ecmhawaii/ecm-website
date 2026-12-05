@@ -142,7 +142,7 @@ Facts today:
    - Note whether it is a Domain property (verified by the DNS TXT record) or a URL prefix property for `https://www.ecmhawaii.com/`.
    - A Domain property covers www and bare, http and https. With a URL prefix property and option B, add a URL prefix property for `https://ecmhawaii.com/` too, so both are verified.
 8. **Test the sales line.** (Ellard, Bleys) Manual; `check:launch` lists it as a note and cannot test it.
-   - Test call to (808) 783-7575 rings Ellard, Bleys and Diego, and the voicemail transcript arrives.
+   - Test call to the sales line number rings Ellard, Bleys and Diego, and the voicemail transcript arrives. Full test plan: `twilio/README.md`.
    - **Verify:** all three phones rang, and the transcript of a test voicemail arrived.
 
 ## 2. Pre-launch code (Claude session on a branch; Ellard reviews and merges)
