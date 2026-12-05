@@ -45,8 +45,8 @@ export const privacyPage = { id: 'privacy-page', confirm: true,
   description: 'What the forms on this site collect, where that information goes, who helps us handle it, text message consent and your choices.',
   h1: 'Privacy Policy',
   navLabel: 'Privacy Policy',
-  updated: 'November 26, 2026',
-  updatedISO: '2026-11-26',
+  updated: 'December 5, 2026',
+  updatedISO: '2026-12-05',
   // One launch-day date for both pages: LEGAL_EFFECTIVE_DATE in site.config.mjs.
   effectiveDate: effective.text,
   effectiveDateISO: effective.iso,
@@ -82,6 +82,7 @@ export const privacyPage = { id: 'privacy-page', confirm: true,
       heading: 'Service providers',
       paragraphs: [
         'ECM uses Netlify for website hosting, form processing, submission storage and submission emails. Google stores selected submissions in a team spreadsheet and sends lead alerts. ECM also receives submissions through its email service. We plan to use Twilio for text messages. These providers receive information to provide the services described here.',
+        'Calls to our sales line run through Twilio: if no one answers, we log your phone number, and a voicemail you leave is recorded and transcribed by Twilio so we can call you back.',
       ],
     },
     {
