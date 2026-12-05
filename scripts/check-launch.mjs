@@ -132,7 +132,7 @@ if (draftInBuild.length) {
 }
 
 // 9. Lead relay (ops/lead-log/README.md): the form webhooks point at the deploy preview until launch.
-notes.push(`Lead relay: at launch, change the 3 Netlify form webhooks (estimate, contact, checklist-request) from the deploy preview to ${SITE}/api/lead-hook (or the www address if www is the primary domain; the URL must not redirect). Keep the JWS secret token.`);
+notes.push(`Lead relay: at launch, change the 3 Netlify form webhooks (estimate, contact, checklist-request) from the deploy preview to ${SITE}/api/lead-hook (or the www address if www is the primary domain; the URL must not redirect). Keep the JWS secret token. Also change LEAD_HOOK_URL in the Twilio Functions service (twilio/README.md) to the same address.`);
 
 // Hidden slots (information only, not blockers).
 const slotsBlock = siteTs.slice(siteTs.indexOf('export const slots'), siteTs.indexOf('export const nav'));

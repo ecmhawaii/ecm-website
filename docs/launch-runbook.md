@@ -143,6 +143,7 @@ Facts today:
    - A Domain property covers www and bare, http and https. With a URL prefix property and option B, add a URL prefix property for `https://ecmhawaii.com/` too, so both are verified.
 8. **Test the sales line.** (Ellard, Bleys) Manual; `check:launch` lists it as a note and cannot test it.
    - Test call to the sales line number rings Ellard, Bleys and Diego, and the voicemail transcript arrives. Full test plan: `twilio/README.md`.
+   - At launch, also change `LEAD_HOOK_URL` in the Twilio Functions service from the deploy preview to the live site's `/api/lead-hook`, the same move as the 3 form webhooks in step 1.6.
    - **Verify:** all three phones rang, and the transcript of a test voicemail arrived.
 
 ## 2. Pre-launch code (Claude session on a branch; Ellard reviews and merges)

@@ -7,6 +7,11 @@
  *  - doPost: receives the estimate, contact and checklist-request submissions from the site's
  *    relay (netlify/functions/lead-hook.mts, which checks Netlify's signature) with ?k=WEBHOOK_KEY; ignores the subcontractor form, dedupes by Netlify ID, appends a row
  *    to Leads and emails each teammate their own Claim link.
+ *    Sales line events (2026-12-05, twilio/functions) come through the same relay, which checks
+ *    their own signature and rebuilds them with source "sales-line": phone_missed adds a row
+ *    (Form "sales-line", Source page "Sales line", the Twilio CallSid in the Netlify ID column);
+ *    phone_voicemail adds the transcript and recording link to that row (or adds the row).
+ *    Both email every teammate their Claim link with the details.
  *  - doGet: the Claim page (first name, project type, Claim button). The button POSTs through
  *    google.script.run, so email scanners that prefetch links can never claim. Links are signed
  *    with an HMAC per lead per person. First claim wins.
@@ -16,12 +21,13 @@
  *    the Settings tab's "Response days" (default Mon to Sat); weekly summary Monday 07:00
  *    (Hawaii time).
  *  - Flood cap: past "Max claim emails per hour" (Settings, default 10 leads an hour), rows are
- *    still added but claim emails stop, and one alert goes to both people (at most once an hour).
+ *    still added but claim emails stop, and one alert goes to everyone (at most once an hour).
  *
  * Script Properties (Project Settings > Script Properties). Never in code:
  *   WEBHOOK_KEY          long random string; LEAD_LOG_URL in Netlify's env vars ends with ?k=<it>
  *   CLAIM_SECRET         long random string used to sign Claim links
- *   TEAM_1_NAME, TEAM_1_EMAIL, TEAM_2_NAME, TEAM_2_EMAIL   the two people leads go to
+ *   TEAM_1_NAME, TEAM_1_EMAIL, TEAM_2_NAME, TEAM_2_EMAIL, TEAM_3_NAME, TEAM_3_EMAIL
+ *                        the people leads go to (TEAM_3 optional; 2026-12-05: Diego)
  *   SITE_URL             the live site origin, for the step counter report
  *   FUNNEL_REPORT_TOKEN  same value as FUNNEL_REPORT_TOKEN in Netlify
  *   WEB_APP_URL          optional; the deployed web app URL (defaults to this deployment's URL)
@@ -41,6 +47,8 @@ var LEAD_HEADERS = [
 var STATUSES = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Won', 'Lost', 'Nurture'];
 var ACTIVE = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Nurture'];
 var LEAD_FORMS = ['estimate', 'contact', 'checklist-request'];
+var TEAM = ['1', '2', '3']; // TEAM_n_NAME and TEAM_n_EMAIL in Script Properties; unset people are skipped
+var PHONE_EVENTS = { phone_missed: 'Missed call', phone_voicemail: 'Voicemail' };
 var DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; // Utilities.formatDate 'u': 1 Monday .. 7 Sunday
 var SETTINGS_ROWS = [
   ['Nudge after (minutes)', 15],
@@ -126,6 +134,7 @@ function doPost(e) {
 
   var payload;
   try { payload = JSON.parse(e.postData.contents); } catch (err) { return text_('bad request'); }
+  if (payload && payload.source === 'sales-line') return phoneEvent_(payload);
   var d = payload && payload.data ? payload.data : {};
   var form = String(payload.form_name || d['form-name'] || '');
   if (form === 'subcontractor' || LEAD_FORMS.indexOf(form) === -1) return text_('ignored');
@@ -155,6 +164,66 @@ function doPost(e) {
     lock.releaseLock();
   }
   sendClaimEmails_(id, lead.firstName, lead.cells['Project type'], lead.cells['Lead type'], lead.cells['Island'], 'New lead');
+  return text_('ok');
+}
+
+/**
+ * Sales line event from the relay (already signature checked and field checked there).
+ * phone_missed: new row. phone_voicemail: transcript and recording link go on the row of the same
+ * call (added if the missed call never arrived). One row per call; a repeat answers 'duplicate'.
+ */
+function phoneEvent_(payload) {
+  var label = PHONE_EVENTS[payload.event];
+  var sid = String(payload.call_sid || '');
+  if (!label || !/^CA[0-9a-f]{32}$/.test(sid)) return text_('bad request');
+  var from = String(payload.from || '');
+  var received = new Date(payload.called_at);
+  if (isNaN(received.getTime())) received = new Date();
+  var details = [];
+  if (payload.event === 'phone_voicemail') {
+    details.push('Voicemail transcript: ' + (payload.transcript ? String(payload.transcript) : '(none' + (payload.transcription_status ? ', ' + payload.transcription_status : '') + ')'));
+    if (payload.recording_url) details.push('Recording: ' + String(payload.recording_url));
+  }
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(SHEETS.leads);
+    var c = cols_(sh);
+    var r = findRow_(sh, sid);
+    if (r && (payload.event === 'phone_missed' || String(sh.getRange(r, c['Lead type']).getValue()) === PHONE_EVENTS.phone_voicemail)) return text_('duplicate');
+    if (r) {
+      sh.getRange(r, c['Lead type']).setValue(label);
+      sh.getRange(r, c['Details']).setValue(safeCell_(details.join('\n')));
+    } else {
+      var cells = {
+        'Received (HST)': received,
+        'Netlify ID': sid,
+        'Form': 'sales-line',
+        'Lead type': label,
+        'Phone': safeCell_(from),
+        'Details': safeCell_(details.join('\n')),
+        'Source page': 'Sales line',
+        'Status': 'New',
+        'Touches': 0,
+        'Next touch': received,
+      };
+      var width = sh.getLastColumn();
+      var row = [];
+      for (var i = 0; i < width; i++) row.push('');
+      Object.keys(cells).forEach(function (h) { if (c[h]) row[c[h] - 1] = cells[h]; });
+      r = lastLeadRow_(sh, c) + 1;
+      if (r > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 1);
+      sh.getRange(r, 1, 1, width).setValues([row]);
+      sh.getRange(r, c['Log touch']).insertCheckboxes();
+      sh.getRange(r, c['Status']).setDataValidation(statusRule_());
+    }
+  } finally {
+    lock.releaseLock();
+  }
+  var when = Utilities.formatDate(received, TZ, 'EEE MMM d, h:mm a');
+  var extra = ['Caller: ' + (from || 'unknown'), 'Call time (HST): ' + when].concat(details);
+  // Subject: "Missed call: <caller>" or "Voicemail: <caller>".
+  sendClaimEmails_(sid, from || 'Unknown caller', '', '', '', label, extra);
   return text_('ok');
 }
 
@@ -257,26 +326,32 @@ function claimLead(id, p, sig) {
   } finally {
     lock.releaseLock();
   }
-  var other = person_(p === '1' ? '2' : '1');
-  if (other) {
+  TEAM.forEach(function (q) {
+    var other = q === String(p) ? null : person_(q);
+    if (!other) return;
     MailApp.sendEmail({
       to: other.email,
       subject: who.name + ' claimed it',
       body: who.name + ' claimed the lead from ' + (first || 'a new lead') + (type ? ' (' + type + ')' : '') + '.',
     });
-  }
+  });
   return { ok: true, msg: 'You claimed it. It is yours now.' };
 }
 
-/** Emails both people their Claim link. Returns false when the flood cap held the emails back. */
-function sendClaimEmails_(id, first, type, leadType, island, subjectLead) {
+/**
+ * Emails every teammate their Claim link. `extra` (optional) is a list of detail lines, for
+ * example a voicemail transcript and recording link. Returns false when the flood cap held the
+ * emails back.
+ */
+function sendClaimEmails_(id, first, type, leadType, island, subjectLead, extra) {
   var gate = claimEmailGate_();
   if (!gate.ok) {
     if (gate.alert) mailTeam_(FLOOD_ALERT, FLOOD_ALERT + '.\n\nNew rows are still being added, but claim emails are paused until the count drops.\n\n' + SpreadsheetApp.getActive().getUrl());
     return false;
   }
   var sheetUrl = SpreadsheetApp.getActive().getUrl();
-  ['1', '2'].forEach(function (p) {
+  var lines = (extra || []).map(String);
+  TEAM.forEach(function (p) {
     var who = person_(p);
     if (!who) return;
     var link = claimUrl_(id, p);
@@ -284,8 +359,13 @@ function sendClaimEmails_(id, first, type, leadType, island, subjectLead) {
     MailApp.sendEmail({
       to: who.email,
       subject: subjectLead + ': ' + summary,
-      body: subjectLead + ': ' + summary + '\n\nClaim it: ' + link + '\n\nLead log: ' + sheetUrl,
-      htmlBody: '<p>' + esc_(subjectLead) + ': ' + esc_(summary) + '</p><p><a href="' + esc_(link) + '">Claim it</a></p><p><a href="' + esc_(sheetUrl) + '">Lead log</a></p>',
+      body: subjectLead + ': ' + summary + (lines.length ? '\n\n' + lines.join('\n') : '') + '\n\nClaim it: ' + link + '\n\nLead log: ' + sheetUrl,
+      htmlBody: '<p>' + esc_(subjectLead) + ': ' + esc_(summary) + '</p>' +
+        (lines.length ? '<p>' + lines.map(function (l) {
+          var m = /^Recording: (https:\/\/api\.twilio\.com\/\S+)$/.exec(l);
+          return m ? 'Recording: <a href="' + esc_(m[1]) + '">listen</a>' : esc_(l);
+        }).join('<br>') + '</p>' : '') +
+        '<p><a href="' + esc_(link) + '">Claim it</a></p><p><a href="' + esc_(sheetUrl) + '">Lead log</a></p>',
     });
   });
   return true;
@@ -576,7 +656,7 @@ function props_() { return PropertiesService.getScriptProperties().getProperties
 
 function person_(p) {
   var all = props_();
-  if (p !== '1' && p !== '2') return null;
+  if (TEAM.indexOf(String(p)) === -1) return null;
   var name = all['TEAM_' + p + '_NAME'], email = all['TEAM_' + p + '_EMAIL'];
   return name && email ? { name: name, email: email } : null;
 }
@@ -704,7 +784,7 @@ function leadLine_(v, c) {
 }
 
 function mailTeam_(subject, body) {
-  ['1', '2'].forEach(function (p) { var who = person_(p); if (who) MailApp.sendEmail({ to: who.email, subject: subject, body: body }); });
+  TEAM.forEach(function (p) { var who = person_(p); if (who) MailApp.sendEmail({ to: who.email, subject: subject, body: body }); });
 }
 
 function tally_(list) {

@@ -34,6 +34,7 @@ Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8
    | `CLAIM_SECRET` | A different long random string |
    | `TEAM_1_NAME`, `TEAM_1_EMAIL` | First person's name and email |
    | `TEAM_2_NAME`, `TEAM_2_EMAIL` | Second person's name and email |
+   | `TEAM_3_NAME`, `TEAM_3_EMAIL` | Optional. Third person's name and email (Diego, from 2026-12-05). Leave both out to send to two people |
    | `SITE_URL` | The live site origin, for example the production address in `site.config.mjs` |
    | `FUNNEL_REPORT_TOKEN` | The same value Ellard sets as `FUNNEL_REPORT_TOKEN` in Netlify |
    | `WEB_APP_URL` | Optional. The web app URL from step 5, if Claim links ever point to the wrong deployment |
@@ -83,6 +84,7 @@ In Netlify, go to Site configuration > Environment variables. Add both variables
 | --- | --- |
 | `LEAD_LOG_URL` | The web app URL (ends in `/exec`) + `?k=` + the `WEBHOOK_KEY` from Script Properties |
 | `LEAD_HOOK_JWS_SECRET` | A new long random string (40 or more letters and numbers) |
+| `LEAD_HOOK_TWILIO_SECRET` | Sales line only (`twilio/README.md`). A different long random string, the same value as `LEAD_HOOK_SECRET` in the Twilio Functions service. Without it the relay rejects every sales line event (401), and form webhooks keep working |
 
 Trigger a new deploy afterwards (for example push a commit, or Deploys > Trigger deploy), so the function picks the variables up. The relay answers 503 until both variables are set.
 
@@ -183,6 +185,10 @@ When `Code.gs` changes in the repo:
 - Move or delete the test lead that landed near row 1001. If you keep it, cut the whole row and paste it on row 2.
 
 New leads are now written right under the last row that has a Netlify ID.
+
+**Update of 2026-12-05 (sales line and a third person).** After pasting the new code and redeploying:
+- In Script Properties, add `TEAM_3_NAME` and `TEAM_3_EMAIL` for Diego. Every claim, nudge, digest, summary and flood email now goes to all three people. When one person claims a lead, the other two are told.
+- Sales line calls arrive as leads with Form `sales-line` and Source page "Sales line". The Twilio call ID sits in the Netlify ID column, which is how the voicemail finds its missed call row and how repeats are dropped.
 
 ## If lead log emails go to spam
 

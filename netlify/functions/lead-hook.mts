@@ -13,7 +13,17 @@
 //   200 when the lead log answers ok, duplicate or ignored; 502 otherwise, so Netlify retries
 //   (the lead log dedupes by Netlify ID, so a retry never makes a second row).
 //
-// Secrets: LEAD_HOOK_JWS_SECRET and LEAD_LOG_URL live only in Netlify's environment variables.
+// Sales line events (2026-12-05, twilio/functions): the same check with a second key and issuer.
+//   X-Webhook-Signature is an HS256 JWS signed with LEAD_HOOK_TWILIO_SECRET (the value Twilio holds
+//   as LEAD_HOOK_SECRET), claim iss "ecm-twilio", claim sha256 of the raw body, and a required exp
+//   no more than 10 minutes ahead (replays expire). A separate key, so the Netlify webhook key never
+//   leaves Netlify, and a token from one sender can never pass as the other.
+//   The body must be a phone_missed or phone_voicemail event (validated field by field, 400 if not).
+//   The relay forwards a rebuilt JSON object with only the known fields, marked source "sales-line".
+//   Without LEAD_HOOK_TWILIO_SECRET every sales line event is a 401; form webhooks still work.
+//
+// Secrets: LEAD_HOOK_JWS_SECRET, LEAD_HOOK_TWILIO_SECRET and LEAD_LOG_URL live only in Netlify's
+// environment variables.
 // Logging: only status codes and timing. Never the body, headers, env values or the lead log URL.
 // Signature format: from Netlify's "Payload signature" description as given in the PM brief of
 // 2026-11-26. docs.netlify.com could not be opened from the build session; confirm there before
@@ -35,8 +45,14 @@ const sameText = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-/** True only for a well formed HS256 JWS with iss "netlify" whose sha256 claim matches the body. */
-export function verifySignature(token: string, secret: string, body: Uint8Array, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+export const TWILIO_ISSUER = 'ecm-twilio';
+export const TWILIO_MAX_TTL_S = 600;
+
+/**
+ * True only for a well formed HS256 JWS from `issuer` whose sha256 claim matches the body.
+ * Form webhooks: issuer "netlify", exp optional. Sales line: issuer "ecm-twilio", exp required.
+ */
+export function verifySignature(token: string, secret: string, body: Uint8Array, nowSeconds = Math.floor(Date.now() / 1000), issuer = 'netlify'): boolean {
   const parts = token.split('.');
   if (parts.length !== 3 || parts.some((p) => !/^[A-Za-z0-9_-]+$/.test(p))) return false;
   let header: Record<string, unknown>;
@@ -50,13 +66,50 @@ export function verifySignature(token: string, secret: string, body: Uint8Array,
   if (!header || header.alg !== 'HS256' || !claims || typeof claims !== 'object') return false;
   const expected = b64url(createHmac('sha256', secret).update(`${parts[0]}.${parts[1]}`).digest());
   if (!sameText(expected, parts[2])) return false;
-  if (claims.iss !== 'netlify') return false;
+  if (claims.iss !== issuer) return false;
   if (typeof claims.sha256 !== 'string') return false;
   const bodyHash = createHash('sha256').update(body).digest('hex');
   if (!sameText(claims.sha256.toLowerCase(), bodyHash)) return false;
   // Not required by the brief; honored if Netlify ever sends it.
   if (typeof claims.exp === 'number' && claims.exp < nowSeconds) return false;
+  if (issuer === TWILIO_ISSUER && (typeof claims.exp !== 'number' || claims.exp > nowSeconds + TWILIO_MAX_TTL_S)) return false;
   return true;
+}
+
+export type PhoneEvent = {
+  source: 'sales-line';
+  event: 'phone_missed' | 'phone_voicemail';
+  call_sid: string;
+  from: string;
+  called_at: string;
+  transcript: string;
+  transcription_status: string;
+  recording_url: string;
+};
+
+/** The sales line event with only known, checked fields, or null if anything is off. */
+export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
+  let raw: Record<string, unknown>;
+  try { raw = JSON.parse(new TextDecoder().decode(body)); } catch { return null; }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : '');
+  const event = str('event');
+  if (event !== 'phone_missed' && event !== 'phone_voicemail') return null;
+  const callSid = str('call_sid');
+  if (!/^CA[0-9a-f]{32}$/.test(callSid)) return null;
+  // Caller ID as Twilio gives it: E.164, or a word such as "Anonymous" for a blocked number.
+  const from = str('from');
+  if (from.length > 32 || !/^[+0-9A-Za-z ]*$/.test(from)) return null;
+  const calledAt = str('called_at');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(calledAt) || Number.isNaN(Date.parse(calledAt))) return null;
+  const transcript = str('transcript');
+  if (transcript.length > 5000) return null;
+  const status = str('transcription_status');
+  if (status && !/^[a-z-]{1,20}$/.test(status)) return null;
+  const recording = str('recording_url');
+  if (recording && !/^https:\/\/api\.twilio\.com\/[A-Za-z0-9/._-]{1,200}$/.test(recording)) return null;
+  if (event === 'phone_missed' && (transcript || recording)) return null;
+  return { source: 'sales-line', event, call_sid: callSid, from, called_at: calledAt, transcript, transcription_status: status, recording_url: recording };
 }
 
 export function makeHandler(env: Env, fetchFn: typeof fetch = fetch, log: Log = (l) => console.log(l), now: () => number = Date.now) {
@@ -78,13 +131,23 @@ export function makeHandler(env: Env, fetchFn: typeof fetch = fetch, log: Log = 
     if (body.byteLength > MAX_BYTES) return reply(413);
 
     const signature = req.headers.get('x-webhook-signature') || '';
-    if (!signature || !verifySignature(signature, secret, body, Math.floor(now() / 1000))) return reply(401);
+    const nowS = Math.floor(now() / 1000);
+    let forward: Uint8Array | string;
+    if (signature && verifySignature(signature, secret, body, nowS)) {
+      forward = body; // Netlify form webhook, forwarded byte for byte (the lead log dedupes by its ID)
+    } else {
+      const twilioSecret = env('LEAD_HOOK_TWILIO_SECRET');
+      if (!signature || !twilioSecret || !verifySignature(signature, twilioSecret, body, nowS, TWILIO_ISSUER)) return reply(401);
+      const phone = parsePhoneEvent(body);
+      if (!phone) return reply(400);
+      forward = JSON.stringify(phone);
+    }
 
     try {
       const res = await fetchFn(target, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body,
+        body: forward,
         redirect: 'follow',
         signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
       });
