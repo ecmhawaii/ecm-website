@@ -1,6 +1,6 @@
 // Printable checklists (2026-11-25), one per source page: the 3 guides and /adu-oahu.
 // 2026-12-04: the 4 checklists, the thank you link and the /adu-oahu lines confirmed by Ellard
-// (Standing Decision). Only cost-soft-costs stays confirm:false (no source).
+// (Standing Decision). cost-soft-costs removed (no source), 2026-12-04.
 //
 // Rules for items:
 // - Built only from sentences already on the source page, word for word (a whole sentence or a
@@ -149,9 +149,9 @@ export const checklists: Checklist[] = [
           { id: 'cost-tax', confirm: true, text: 'Ask your contractor how the tax is shown in the contract price.' },
           // Source (7. Required features, cited [6]): "DPP says solar water heaters are required for new single-family dwellings. It also says homes generally need one parking space per 1,000 square feet and that paved areas cannot exceed 75 percent of the lot."
           { id: 'cost-features', confirm: true, text: 'DPP says solar water heaters are required for new single-family dwellings. It also says homes generally need one parking space per 1,000 square feet and that paved areas cannot exceed 75 percent of the lot.' },
-          // Stays confirm:false (2026-12-04): no source in the repo for this sentence.
-          // Source (What does that number include, uncited, audit finding 30): "In construction budgeting, land, design and engineering fees, permit fees and financing are usually counted separately as soft costs, so budget for those on top."
-          { id: 'cost-soft-costs', confirm: false, text: 'In construction budgeting, land, design and engineering fees, permit fees and financing are usually counted separately as soft costs, so budget for those on top.' },
+          // Removed 2026-12-04: "In construction budgeting, land, design and engineering fees, permit fees
+          // and financing are usually counted separately as soft costs..." has no source in the cost guide
+          // either (uncited, audit finding 30), so it is not on the checklist.
         ],
       },
       {
