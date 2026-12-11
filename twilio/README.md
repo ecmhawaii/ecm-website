@@ -6,12 +6,12 @@ No phone numbers, keys or tokens belong in this folder. Agent numbers and the ke
 
 ## What it does
 
-1. A call to the sales line rings Ellard, Bleys and Diego at the same time (`incoming`).
+1. A call to the sales line rings all four agents, Ellard, Bleys, Diego and Jesse, at the same time (`incoming`).
 2. Each phone that picks up hears "ECM website call. Press 1 to take it." (`screen`). A phone whose own voicemail answers never presses 1, so it can never take the call.
 3. The first person to press 1 gets the caller (`screen-result`). The other phones stop ringing.
 4. If nobody presses 1 within 20 seconds, the caller hears the greeting and can leave a voicemail of up to 2 minutes (`after-dial`).
-5. Every missed call goes to the lead log right away as a "Missed call" row, and everyone gets an email (`after-dial`).
-6. When the voicemail is transcribed, the same row becomes "Voicemail" with the transcript and recording link, and everyone gets a second email (`voicemail-done`).
+5. Every missed call goes to the lead log right away as a "Missed call" row, and Ellard, Bleys and Diego each get an email (`after-dial`). Lead log emails do not go to Jesse.
+6. When the voicemail is transcribed, the same row becomes "Voicemail" with the transcript and recording link, and Ellard, Bleys and Diego each get a second email (`voicemail-done`).
 
 | File | Path | Visibility |
 | --- | --- | --- |
@@ -48,8 +48,8 @@ Do these in order. Menu names are from Twilio's console as of late 2026 and may 
 9. Add > Add Function, path `/lead-event`, paste `functions/lead-event.js`, Save.
 10. Set the visibility of `/incoming`, `/screen`, `/screen-result`, `/after-dial` and `/voicemail-done` to Protected.
 11. Set the visibility of `/lead-event` to Private.
-12. Settings > Environment Variables: add `AGENT_1`, `AGENT_2` and `AGENT_3`, one cell number each (Ellard, Bleys, Diego), in `+1808` format with no spaces.
-13. Settings > Environment Variables: add `LEAD_HOOK_URL`. Before launch, use `https://deploy-preview-2--ecmhawaii.netlify.app/api/lead-hook`. At launch, change it to the live site address plus `/api/lead-hook`.
+12. Settings > Environment Variables: add `AGENT_1`, `AGENT_2`, `AGENT_3` and `AGENT_4`, one cell number each (Ellard, Bleys, Diego, Jesse), written as +1 and the ten digits with no spaces.
+13. Settings > Environment Variables: add `LEAD_HOOK_URL`. Before launch, use `https://deploy-preview-2--ecmhawaii.netlify.app/api/lead-hook`. At launch, change it to `https://www.ecmhawaii.com/api/lead-hook`. It must not redirect, so use the www address exactly.
 14. Settings > Environment Variables: add `LEAD_HOOK_SECRET`, copied from Bitwarden. Never paste it into a chat, email or this repo.
 15. Click Deploy All.
 16. Phone Numbers > Manage > Active numbers > the new number > Voice Configuration > "A call comes in": Function, service `ecm-sales-line`, path `/incoming`. Save.
@@ -64,19 +64,19 @@ Do these in order. Menu names are from Twilio's console as of late 2026 and may 
 
 ## Test plan
 
-Use a fourth phone that is not one of the three agent phones.
+Use a fifth phone that is not one of the four agent phones.
 
-1. Call the sales line from the fourth phone. All three agent phones ring at once, showing the caller's number.
-2. Answer on one agent phone. You hear "ECM website call. Press 1 to take it." Press 1. You are connected, and the other two phones stop ringing.
+1. Call the sales line from the fifth phone. All four agent phones ring at once, showing the caller's number.
+2. Answer on one agent phone. You hear "ECM website call. Press 1 to take it." Press 1. You are connected, and the other three phones stop ringing.
 3. Hang up. No lead log row is added for an answered call.
-4. Call again from the fourth phone and let all three phones ring out (answer none, press nothing).
+4. Call again from the fifth phone and let all four agent phones ring out (answer none, press nothing).
 5. After about 20 seconds, the caller hears the greeting and a beep. Leave a short test message and hang up.
-6. Lead log: a new row right away, Lead type "Missed call", Form `sales-line`, Source page "Sales line", Phone showing the fourth phone's number.
+6. Lead log: a new row right away, Lead type "Missed call", Form `sales-line`, Source page "Sales line", Phone showing the fifth phone's number.
 7. Email: Ellard, Bleys and Diego each get "Missed call: (the caller's number)" with their own Claim link.
 8. Within a few minutes, the same row changes to "Voicemail", and its Details show the transcript and a recording link.
-9. Email: all three get "Voicemail: (the caller's number)" with the transcript and a "listen" link.
+9. Email: Ellard, Bleys and Diego get "Voicemail: (the caller's number)" with the transcript and a "listen" link.
 10. Voicemail check: call again and let one agent phone's own voicemail pick up. It should not take the call. The other phones keep ringing, and the caller still reaches the ECM greeting.
-11. Unverified: hang up from the fourth phone while it is still ringing. Note whether a "Missed call" row appears. Twilio may not run `/after-dial` when the caller hangs up first. If no row appears and that matters, ask for a call status callback to be added.
+11. Unverified: hang up from the fifth phone while it is still ringing. Note whether a "Missed call" row appears. Twilio may not run `/after-dial` when the caller hangs up first. If no row appears and that matters, ask for a call status callback to be added.
 12. Clean up: delete the test rows from the lead log.
 
 Twilio's Functions logs show only short status lines. The functions never log caller numbers, transcripts, URLs or keys.

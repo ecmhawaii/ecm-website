@@ -1,10 +1,12 @@
 // /incoming (Protected). The sales line number's "A call comes in" points here.
-// Rings every agent at once. Each leg first runs /screen, so a phone that sends the call to its
-// own voicemail can never "answer": only a person pressing 1 bridges the caller.
-// Agents come from the service's environment variables AGENT_1, AGENT_2, AGENT_3 (+1808 format).
+// Rings all four agents (Ellard, Bleys, Diego, Jesse) at once. Each leg first runs /screen, so a
+// phone that sends the call to its own voicemail can never "answer": only a person pressing 1
+// bridges the caller.
+// Agents come from the service's environment variables AGENT_1 to AGENT_4 (+1 and ten digits,
+// no spaces). An empty or malformed variable is skipped.
 // No phone numbers live in this code. Caller ID: <Dial> passes the caller's own number through
 // by default, so no callerId is set here.
-const AGENT_KEYS = ['AGENT_1', 'AGENT_2', 'AGENT_3'];
+const AGENT_KEYS = ['AGENT_1', 'AGENT_2', 'AGENT_3', 'AGENT_4'];
 const E164_US = /^\+1\d{10}$/;
 
 exports.handler = function (context, event, callback) {

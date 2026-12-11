@@ -32,4 +32,4 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
-Sitemap: https://ecmhawaii.com/sitemap-index.xml
+Sitemap: https://www.ecmhawaii.com/sitemap-index.xml

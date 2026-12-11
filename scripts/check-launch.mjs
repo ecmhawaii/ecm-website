@@ -97,7 +97,7 @@ const blockedPages = pages.filter((p) => [...p.html.matchAll(phoneLike)].some((m
   BLOCKED_NUMBER_HASHES.includes(createHash('sha256').update(m[1] + m[2] + m[3]).digest('hex'))));
 if (blockedPages.length) blockers.push(`A blocked phone number (a personal cell) is in the build on ${blockedPages.length} pages: ${blockedPages.map((p) => p.path).join(', ')}. Check PHONE in src/content/site.ts.`);
 // Manual, not checked by this script: the call routing (docs/launch-runbook.md step 1.8).
-notes.push('MANUAL before launch: test call to the sales line number rings Ellard, Bleys and Diego, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).');
+notes.push('MANUAL before launch: test call to the sales line number rings Ellard, Bleys, Diego and Jesse, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).');
 
 // 7. Draft gating (src/lib/draft.ts). Every confirm:false item is listed. Privacy and terms
 // pages that are not confirmed are blockers (the forms and the SMS program link to them);
@@ -132,7 +132,8 @@ if (draftInBuild.length) {
 }
 
 // 9. Lead relay (ops/lead-log/README.md): the form webhooks point at the deploy preview until launch.
-notes.push(`Lead relay: at launch, change the 3 Netlify form webhooks (estimate, contact, checklist-request) from the deploy preview to ${SITE}/api/lead-hook (or the www address if www is the primary domain; the URL must not redirect). Keep the JWS secret token. Also change LEAD_HOOK_URL in the Twilio Functions service (twilio/README.md) to the same address.`);
+notes.push(`Primary domain: in Netlify, ${new URL(SITE).host} must be the primary domain, with the bare domain redirecting to it (decided 2026-12-10; docs/launch-runbook.md section 3).`);
+notes.push(`Lead relay: at launch, change the 3 Netlify form webhooks (estimate, contact, checklist-request) from the deploy preview to ${SITE}/api/lead-hook (the primary www address; it must not redirect, so never the bare domain). Keep the JWS secret token. Also change LEAD_HOOK_URL in the Twilio Functions service (twilio/README.md) to the same address.`);
 
 // Hidden slots (information only, not blockers).
 const slotsBlock = siteTs.slice(siteTs.indexOf('export const slots'), siteTs.indexOf('export const nav'));

@@ -64,7 +64,7 @@ const fakeNumber = (i: number) => ['+1', '808', '555', '01', String(10 + i)].joi
 const SECRET = randomBytes(32).toString('hex');
 const NETLIFY_SECRET = randomBytes(32).toString('hex');
 const CALL_SID = 'CA' + randomBytes(16).toString('hex');
-const CTX = { AGENT_1: fakeNumber(1), AGENT_2: fakeNumber(2), AGENT_3: fakeNumber(3), LEAD_HOOK_URL: 'https://site.invalid/api/lead-hook', LEAD_HOOK_SECRET: SECRET };
+const CTX = { AGENT_1: fakeNumber(1), AGENT_2: fakeNumber(2), AGENT_3: fakeNumber(3), AGENT_4: fakeNumber(4), LEAD_HOOK_URL: 'https://site.invalid/api/lead-hook', LEAD_HOOK_SECRET: SECRET };
 
 // Every relay call made by the functions lands here, then goes through the real relay handler.
 type Sent = { url: string; headers: Record<string, string>; body: string };
@@ -94,10 +94,10 @@ ok(sources.every((f) => !/[\u2013\u2014]/.test(readFileSync(join(DIR, f), 'utf8'
 // ---------------------------------------------------------------- incoming
 {
   const x = body(await run('incoming', CTX, { From: fakeNumber(9), CallSid: CALL_SID }));
-  ok(x === `<Response><Dial timeout="20" answerOnBridge="true" action="/after-dial"><Number url="/screen">${CTX.AGENT_1}</Number><Number url="/screen">${CTX.AGENT_2}</Number><Number url="/screen">${CTX.AGENT_3}</Number></Dial></Response>`,
-    'incoming: one <Dial timeout 20 answerOnBridge action /after-dial> with 3 <Number url=/screen> from AGENT_1..3');
+  ok(x === `<Response><Dial timeout="20" answerOnBridge="true" action="/after-dial"><Number url="/screen">${CTX.AGENT_1}</Number><Number url="/screen">${CTX.AGENT_2}</Number><Number url="/screen">${CTX.AGENT_3}</Number><Number url="/screen">${CTX.AGENT_4}</Number></Dial></Response>`,
+    'incoming: one <Dial timeout 20 answerOnBridge action /after-dial> with 4 <Number url=/screen> from AGENT_1..4');
   ok(!/callerId/.test(x), 'incoming: no callerId attribute (the caller\'s own number passes through)');
-  const y = body(await run('incoming', { ...CTX, AGENT_2: 'not a number', AGENT_3: '' }, {}));
+  const y = body(await run('incoming', { ...CTX, AGENT_2: 'not a number', AGENT_3: '', AGENT_4: '+1 808' }, {}));
   ok((y.match(/<Number /g) || []).length === 1 && y.includes(CTX.AGENT_1), 'incoming: a missing or malformed AGENT_n is skipped');
   const z = body(await run('incoming', {}, {}));
   ok(z === '<Response><Redirect method="POST">/after-dial</Redirect></Response>', 'incoming: no agents at all goes straight to /after-dial (voicemail)');

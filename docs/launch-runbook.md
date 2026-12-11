@@ -94,10 +94,12 @@ What those pages say, in short:
 
 ## 0. Decide first: www or bare domain (Ellard decides)
 
-Facts today:
+**Decided 2026-12-10: Option A, www is primary.** Netlify's primary domain is `www.ecmhawaii.com` and the bare domain `ecmhawaii.com` redirects to it. The code already follows it: `SITE` in `site.config.mjs` is `https://www.ecmhawaii.com`, and the Sitemap line in `public/robots.launch.txt` matches. Wherever a step below gives both options, use Option A. Option B is kept for the record only.
+
+Facts at the time of the decision:
 
 - **Google has the old site indexed on www.** The old builder site's sitemap lists 3 URLs on `www`: `https://www.ecmhawaii.com`, `/start-your-project` and `/portfolio`.
-- **The new site is set to the bare domain.** `SITE` in `site.config.mjs` is `https://ecmhawaii.com`. Canonicals, the sitemap, the share image URLs, the IndexNow script and the Sitemap line in `robots.launch.txt` all follow it.
+- **The new site was set to the bare domain** until 2026-12-11. `SITE` in `site.config.mjs` is now `https://www.ecmhawaii.com`. Canonicals, the sitemap, the share image URLs, the IndexNow script and the Sitemap line in `robots.launch.txt` all follow it.
 - **The old paths still exist.** `/start-your-project` and `/portfolio` are on the new site at the same paths, so only the host name can change. No page addresses change.
 - **DNS and email stay at Hostinger.**
 
@@ -111,7 +113,7 @@ Facts today:
 | Netlify's advice for outside DNS | Followed | Not followed (apex primary served through a single load balancer address) |
 | Search effect | None: Google keeps the same URLs | A host move: Google re-processes the URLs through 301s. Small with 3 URLs, but a few days of churn are normal |
 
-**Recommendation: Option A, www as primary.** It keeps the URLs Google already has and follows Netlify's advice for DNS outside Netlify, for the cost of two one-line code changes. Ellard decides; everything below gives both options.
+**Recommendation was Option A, www as primary,** and that is what was decided. It keeps the URLs Google already has and follows Netlify's advice for DNS outside Netlify.
 
 ## 1. Before launch day
 
@@ -136,14 +138,14 @@ Facts today:
    - The `estimate`, `contact` and `checklist-request` forms also post to `/api/lead-hook` (the relay), which writes each lead into the lead log (see the lead relay item below and `ops/lead-log/README.md`).
    - Netlify only emails a recipient outside the Netlify team after that address confirms. Check that the confirmation was clicked.
    - **Verify:** the notification is listed and not marked pending.
-   - **Lead relay webhooks (at launch).** The three outgoing webhooks (`estimate`, `contact`, `checklist-request`) point at the deploy preview before launch: `https://deploy-preview-2--ecmhawaii.netlify.app/api/lead-hook`. At launch, change all three to `https://ecmhawaii.com/api/lead-hook`, or `https://www.ecmhawaii.com/api/lead-hook` if www is the primary domain (the URL must not redirect). Keep the JWS secret token. See `ops/lead-log/README.md`.
+   - **Lead relay webhooks (at launch).** The three outgoing webhooks (`estimate`, `contact`, `checklist-request`) point at the deploy preview before launch: `https://deploy-preview-2--ecmhawaii.netlify.app/api/lead-hook`. At launch, change all three to `https://www.ecmhawaii.com/api/lead-hook` (www is the primary domain; the URL must not redirect, so never use the bare domain here). Keep the JWS secret token. See `ops/lead-log/README.md`.
 7. **Check Search Console access.** (Ellard)
    - Confirm you are an **Owner** of the ecmhawaii.com property; submitting a sitemap needs it.
    - Note whether it is a Domain property (verified by the DNS TXT record) or a URL prefix property for `https://www.ecmhawaii.com/`.
    - A Domain property covers www and bare, http and https. With a URL prefix property and option B, add a URL prefix property for `https://ecmhawaii.com/` too, so both are verified.
 8. **Test the sales line.** (Ellard, Bleys) Manual; `check:launch` lists it as a note and cannot test it.
-   - Test call to the sales line number rings Ellard, Bleys and Diego, and the voicemail transcript arrives. Full test plan: `twilio/README.md`.
-   - At launch, also change `LEAD_HOOK_URL` in the Twilio Functions service from the deploy preview to the live site's `/api/lead-hook`, the same move as the 3 form webhooks in step 1.6.
+   - Test call to the sales line number rings Ellard, Bleys, Diego and Jesse, and the voicemail transcript arrives. Full test plan: `twilio/README.md`.
+   - At launch, also change `LEAD_HOOK_URL` in the Twilio Functions service from the deploy preview to `https://www.ecmhawaii.com/api/lead-hook` (must not redirect), the same move as the 3 form webhooks in step 1.6.
    - **Verify:** all three phones rang, and the transcript of a test voicemail arrived.
 
 ## 2. Pre-launch code (Claude session on a branch; Ellard reviews and merges)
@@ -154,9 +156,9 @@ Facts today:
    - Do not submit the forms on the preview.
    - Send Jesse the link.
    - **Verify:** Jesse's "OK to launch" text is saved.
-2. **Option A only: switch to www.**
-   - In `site.config.mjs`, set `SITE = 'https://www.ecmhawaii.com'`.
-   - In `public/robots.launch.txt`, change the last line to `Sitemap: https://www.ecmhawaii.com/sitemap-index.xml`.
+2. **Switch to www: done 2026-12-11.** Nothing to do here.
+   - `site.config.mjs` has `SITE = 'https://www.ecmhawaii.com'`.
+   - `public/robots.launch.txt` ends with `Sitemap: https://www.ecmhawaii.com/sitemap-index.xml`.
    - **Verify:** `check:launch` (step 2.6) passes. It fails if the robots Sitemap line does not match `SITE`.
 3. **Turn off noindex and set the legal effective date.** Both in `site.config.mjs`.
    - Set `SITE_NOINDEX = false`.
@@ -196,12 +198,12 @@ Facts today:
 
 Adding the domain in Netlify changes nothing for visitors until DNS points to Netlify.
 
-1. In the Netlify site, go to Domain management, then Production domains, and add a domain. Enter `www.ecmhawaii.com` (option A) or `ecmhawaii.com` (option B). Netlify adds the other name for you.
+1. In the Netlify site, go to Domain management, then Production domains, and add a domain. Enter `www.ecmhawaii.com`. Netlify adds `ecmhawaii.com` for you.
 2. **If Netlify offers to set up Netlify DNS or to change nameservers, decline.** That would move the whole zone, email included, away from Hostinger.
-3. Next to the chosen name, open Options and choose "Set as primary domain".
+3. Next to `www.ecmhawaii.com`, open Options and choose "Set as primary domain". The bare domain then redirects to it.
 4. Write down the site's Netlify address, `<site-name>.netlify.app`, from the site overview. It is the `www` CNAME target in step 4.2.
 
-**Verify:** both names are listed, the chosen one is marked primary, and the status says it is waiting for external DNS.
+**Verify:** both names are listed, `www.ecmhawaii.com` is marked primary, and the status says it is waiting for external DNS.
 
 ## 4. Launch window (Ellard)
 
@@ -378,7 +380,7 @@ Keep the redirects for at least a year (Google's site move guidance).
    2. Reply from `info@ecmhawaii.com`.
    3. **Verify:** both messages arrive and neither lands in spam. This proves MX, SPF and DKIM were not touched.
 4. **Search Console.** (Ellard, as Owner)
-   1. **Sitemaps report.** If the old builder's sitemap is listed (for example `https://www.ecmhawaii.com/sitemap.xml`), remove it. Add `https://www.ecmhawaii.com/sitemap-index.xml` (option A) or `https://ecmhawaii.com/sitemap-index.xml` (option B) and submit.
+   1. **Sitemaps report.** If the old builder's sitemap is listed (for example `https://www.ecmhawaii.com/sitemap.xml`), remove it. Add `https://www.ecmhawaii.com/sitemap-index.xml` and submit.
       - **Verify:** status Success; 19 discovered pages after it is processed.
    2. **URL Inspection.** Inspect the home page, run Test live URL, then Request indexing. Repeat for `/portfolio` and `/start-your-project`.
    3. **Do not use** the Change of Address tool. Google says it is not for www to bare moves.
