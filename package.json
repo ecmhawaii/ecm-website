@@ -13,7 +13,8 @@
     "check:launch": "node scripts/build-production.mjs && node scripts/check-launch.mjs",
     "indexnow": "node scripts/indexnow-submit.mjs",
     "test:lead-hook": "node --experimental-strip-types --no-warnings tests/lead-hook.test.mts",
-    "test:twilio": "node --experimental-strip-types --no-warnings tests/twilio-functions.test.mts"
+    "test:twilio": "node --experimental-strip-types --no-warnings tests/twilio-functions.test.mts && node --experimental-strip-types --no-warnings tests/lead-log.test.mts",
+    "test:lead-log": "node --experimental-strip-types --no-warnings tests/lead-log.test.mts"
   },
   "dependencies": {
     "@astrojs/sitemap": "3.7.6",

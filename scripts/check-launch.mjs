@@ -82,7 +82,7 @@ const GOOGLE_LISTING_DIGITS = '8089875782';
 if (!phoneLine || !phoneValue || phoneValue === placeholder || phoneDigits.length !== 10 || placeholderPages.length) {
   blockers.push('Set the ECM Twilio number before launch.' + (placeholderPages.length ? ` (phone placeholder on ${placeholderPages.length} pages; PHONE in src/content/site.ts)` : ' (PHONE in src/content/site.ts)'));
 } else if (phoneDigits === GOOGLE_LISTING_DIGITS) {
-  blockers.push("PHONE is ECM's Google listing number. Switch to the Twilio sales line before launch so website calls go to Ellard and Bleys (Standing Decision: website leads belong to Ellard and Bleys).");
+  blockers.push("PHONE is ECM's Google listing number. Switch to the Twilio sales line before launch: it rings the four agents (Ellard, Bleys, Diego, Jesse) at once (twilio/README.md).");
 } else {
   // Sales line set. No built page may still carry the old listing number.
   const oldNumber = /987[\s.-]?5782/;

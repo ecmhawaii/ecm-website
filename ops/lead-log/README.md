@@ -35,6 +35,9 @@ Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8
    | `TEAM_1_NAME`, `TEAM_1_EMAIL` | First person's name and email |
    | `TEAM_2_NAME`, `TEAM_2_EMAIL` | Second person's name and email |
    | `TEAM_3_NAME`, `TEAM_3_EMAIL` | Optional. Third person's name and email (Diego, from 2026-12-05). Leave both out to send to two people |
+   | `TEAM_4_NAME`, `TEAM_4_EMAIL` | Optional. Fourth person's name and email (Jesse, from 2026-12-12). Leave both out to skip |
+   | `TWILIO_ACCOUNT_SID` | Optional. The Twilio account SID (starts with AC), for voicemail audio |
+   | `TWILIO_KEY_SID`, `TWILIO_KEY_SECRET` | Optional. A Twilio Restricted API key (SID starts with SK) that can only read recordings; see "Update of 2026-12-12" below. Without these three, voicemail emails still go out, with a line saying the audio could not be attached |
    | `SITE_URL` | The live site origin, for example the production address in `site.config.mjs` |
    | `FUNNEL_REPORT_TOKEN` | The same value Ellard sets as `FUNNEL_REPORT_TOKEN` in Netlify |
    | `WEB_APP_URL` | Optional. The web app URL from step 5, if Claim links ever point to the wrong deployment |
@@ -190,6 +193,23 @@ New leads are now written right under the last row that has a Netlify ID.
 - In Script Properties, add `TEAM_3_NAME` and `TEAM_3_EMAIL` for Diego. Every claim, nudge, digest, summary and flood email now goes to all three people. When one person claims a lead, the other two are told.
 - Sales line calls arrive as leads with Form `sales-line` and Source page "Sales line". The Twilio call ID sits in the Netlify ID column, which is how the voicemail finds its missed call row and how repeats are dropped.
 
+**Update of 2026-12-12 (Jesse, voicemail audio, silent hang ups).** After pasting the new code and redeploying (steps above):
+1. In Script Properties, add `TEAM_4_NAME` and `TEAM_4_EMAIL` for Jesse. Every team email (claim, nudge, digest, summary, flood alert, missed call, voicemail and the "claimed it" notice) now goes to all four people.
+2. In Twilio, create a Restricted API key that can only read voice recordings:
+   1. Twilio Console > Settings > Account settings > API keys & auth tokens > Create API key.
+   2. Name it `ECM lead log voicemail audio`. Key type: Restricted. Region: United States (Twilio offers Restricted keys only there).
+   3. Under Permissions, Voice, tick only `/twilio/voice/recordings/read`. Leave every other permission off.
+   4. Click Next. Copy the secret straight into Bitwarden. It is shown once. Never paste it into a chat or an email.
+3. In Script Properties, add `TWILIO_ACCOUNT_SID` (the account SID, starts with AC), `TWILIO_KEY_SID` (the new key's SID, starts with SK) and `TWILIO_KEY_SECRET` (from Bitwarden).
+4. Test: leave a voicemail of a few words on the sales line. Each person's voicemail email should carry `voicemail-YYYY-MM-DD-HHMM.mp3` (Hawaii time) that plays when tapped. If the email says "Audio could not be attached", check the three properties, then the key's permission.
+
+What changed in this update:
+- **Voicemail audio.** The voicemail email carries the recording as an MP3 attachment, so people without a Twilio login can play it. The script downloads it with the read only key. The Details cell keeps the Recording SID (starts with RE) so the recording can be found in Twilio, and no email or cell holds a Twilio media link any more (Twilio requires a login for those links, so they could not be opened anyway). If the download fails, a property is missing or the file is over 10 MB, the email still goes out with the transcript and the line "Audio could not be attached. It is saved in Twilio under Voice, Recordings."
+- **Silent hang ups.** A caller who reaches the greeting and hangs up without a message stays a Missed call: no usable transcript and a recording under 3 seconds (or no length known) adds nothing to the row and sends no voicemail email. A recording of 3 seconds or more whose transcription failed is still a Voicemail ("Voicemail transcript: unavailable"), with the audio attached.
+- **Scopes.** The script already used `UrlFetchApp` and `MailApp`, so this update asks for no new permissions.
+
+Permission names, from Twilio's "Restricted API Keys Permissions: Voice" list (read 2026-12-13): `/twilio/voice/recordings/read` is `GET /2010-04-01/Accounts/{AccountSid}/Recordings/{Sid}`. Twilio's Recording page says media URLs need HTTP Basic Auth with "an API key SID as the username and its API key secret as the password". Not confirmed: Twilio's list does not name the media file (`.mp3`) separately, so step 4 is the check that the read permission covers the download.
+
 ## If lead log emails go to spam
 
 The claim, nudge, digest and summary emails are sent by Google from the script owner's ecmhawaii.com address. Email for ecmhawaii.com is forwarded by Hostinger, and that forwarding can make Gmail distrust those messages. If they land in spam, each person adds a Gmail filter once:
@@ -203,6 +223,7 @@ This changes nothing in the email settings for ecmhawaii.com. It only tells each
 ## Privacy rules for this script
 
 - Lead data is never written to Logger or console. The code has no Logger or console calls.
+- The Twilio key SID and secret are used only in the voicemail download's Authorization header. Keys, media URLs and transcripts are never logged, and no email or cell holds a Twilio media link.
 - Form text that starts with `=`, `+`, `-` or `@` is stored as plain text, so it can't run as a formula.
 - Claim links are signed per lead and per person (HMAC with `CLAIM_SECRET`). Changing `CLAIM_SECRET` breaks all old links.
 - Not checked: Apps Script quotas (emails per day, trigger runtime) for the owner's account type.

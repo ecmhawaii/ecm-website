@@ -10,7 +10,10 @@
  *    Sales line events (2026-12-05, twilio/functions) come through the same relay, which checks
  *    their own signature and rebuilds them with source "sales-line": phone_missed adds a row
  *    (Form "sales-line", Source page "Sales line", the Twilio CallSid in the Netlify ID column);
- *    phone_voicemail adds the transcript and recording link to that row (or adds the row).
+ *    phone_voicemail adds the transcript and the Recording SID to that row (or adds the row),
+ *    and the voicemail email carries the audio as an MP3 attachment (2026-12-13). A hang up at
+ *    the greeting (no usable transcript and under 3 seconds, or no length known) stays a Missed
+ *    call with no voicemail email. No email or cell ever holds a Twilio media link.
  *    Both email every teammate their Claim link with the details.
  *  - doGet: the Claim page (first name, project type, Claim button). The button POSTs through
  *    google.script.run, so email scanners that prefetch links can never claim. Links are signed
@@ -26,14 +29,20 @@
  * Script Properties (Project Settings > Script Properties). Never in code:
  *   WEBHOOK_KEY          long random string; LEAD_LOG_URL in Netlify's env vars ends with ?k=<it>
  *   CLAIM_SECRET         long random string used to sign Claim links
- *   TEAM_1_NAME, TEAM_1_EMAIL, TEAM_2_NAME, TEAM_2_EMAIL, TEAM_3_NAME, TEAM_3_EMAIL
- *                        the people leads go to (TEAM_3 optional; 2026-12-05: Diego)
+ *   TEAM_1_NAME, TEAM_1_EMAIL ... TEAM_4_NAME, TEAM_4_EMAIL
+ *                        the people leads go to (TEAM_3 and TEAM_4 optional; 2026-12-05: Diego,
+ *                        2026-12-12: Jesse). Every team email reaches all of them.
  *   SITE_URL             the live site origin, for the step counter report
  *   FUNNEL_REPORT_TOKEN  same value as FUNNEL_REPORT_TOKEN in Netlify
  *   WEB_APP_URL          optional; the deployed web app URL (defaults to this deployment's URL)
+ *   TWILIO_ACCOUNT_SID   the Twilio account (AC...), for voicemail audio
+ *   TWILIO_KEY_SID, TWILIO_KEY_SECRET
+ *                        a Twilio Restricted API key (SK...) that can only read recordings
+ *                        (ops/lead-log/README.md). Without these three the voicemail email still
+ *                        goes out, with a line saying the audio could not be attached.
  *
- * Privacy: lead data is never written to Logger or console. IP address, user agent and referrer
- * from Netlify's payload are not stored.
+ * Privacy: lead data is never written to Logger or console, and neither are keys, media URLs or
+ * transcripts. IP address, user agent and referrer from Netlify's payload are not stored.
  */
 
 var TZ = 'Pacific/Honolulu';
@@ -47,8 +56,11 @@ var LEAD_HEADERS = [
 var STATUSES = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Won', 'Lost', 'Nurture'];
 var ACTIVE = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Nurture'];
 var LEAD_FORMS = ['estimate', 'contact', 'checklist-request'];
-var TEAM = ['1', '2', '3']; // TEAM_n_NAME and TEAM_n_EMAIL in Script Properties; unset people are skipped
+var TEAM = ['1', '2', '3', '4']; // TEAM_n_NAME and TEAM_n_EMAIL in Script Properties; unset people are skipped
 var PHONE_EVENTS = { phone_missed: 'Missed call', phone_voicemail: 'Voicemail' };
+var SILENT_MAX_SECONDS = 3; // a recording shorter than this with no usable transcript is a hang up
+var AUDIO_MAX_BYTES = 10 * 1024 * 1024;
+var AUDIO_FALLBACK = 'Audio could not be attached. It is saved in Twilio under Voice, Recordings.';
 var DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; // Utilities.formatDate 'u': 1 Monday .. 7 Sunday
 var SETTINGS_ROWS = [
   ['Nudge after (minutes)', 15],
@@ -169,8 +181,10 @@ function doPost(e) {
 
 /**
  * Sales line event from the relay (already signature checked and field checked there).
- * phone_missed: new row. phone_voicemail: transcript and recording link go on the row of the same
- * call (added if the missed call never arrived). One row per call; a repeat answers 'duplicate'.
+ * phone_missed: new row. phone_voicemail: transcript and Recording SID go on the row of the same
+ * call (added if the missed call never arrived), and the email carries the audio. A voicemail
+ * that is really a hang up at the greeting (voicemailOutcome_) is handled as a missed call.
+ * One row per call; a repeat answers 'duplicate'.
  */
 function phoneEvent_(payload) {
   var label = PHONE_EVENTS[payload.event];
@@ -179,18 +193,19 @@ function phoneEvent_(payload) {
   var from = String(payload.from || '');
   var received = new Date(payload.called_at);
   if (isNaN(received.getTime())) received = new Date();
-  var details = [];
+  var voicemail = null;
   if (payload.event === 'phone_voicemail') {
-    details.push('Voicemail transcript: ' + (payload.transcript ? String(payload.transcript) : '(none' + (payload.transcription_status ? ', ' + payload.transcription_status : '') + ')'));
-    if (payload.recording_url) details.push('Recording: ' + String(payload.recording_url));
+    voicemail = voicemailOutcome_(payload);
+    if (voicemail.missed) { label = PHONE_EVENTS.phone_missed; voicemail = null; }
   }
+  var details = voicemail ? voicemail.details : [];
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
     var sh = sheet_(SHEETS.leads);
     var c = cols_(sh);
     var r = findRow_(sh, sid);
-    if (r && (payload.event === 'phone_missed' || String(sh.getRange(r, c['Lead type']).getValue()) === PHONE_EVENTS.phone_voicemail)) return text_('duplicate');
+    if (r && (!voicemail || String(sh.getRange(r, c['Lead type']).getValue()) === PHONE_EVENTS.phone_voicemail)) return text_('duplicate');
     if (r) {
       sh.getRange(r, c['Lead type']).setValue(label);
       sh.getRange(r, c['Details']).setValue(safeCell_(details.join('\n')));
@@ -221,10 +236,73 @@ function phoneEvent_(payload) {
     lock.releaseLock();
   }
   var when = Utilities.formatDate(received, TZ, 'EEE MMM d, h:mm a');
-  var extra = ['Caller: ' + (from || 'unknown'), 'Call time (HST): ' + when].concat(details);
+  var extra = ['Caller: ' + (from || 'unknown'), 'Call time (HST): ' + when];
+  var attachments = [];
+  if (voicemail) {
+    extra.push(voicemail.transcriptLine);
+    var audio = voicemail.recordingSid ? voicemailAudio_(voicemail.recordingSid, received) : null;
+    if (audio) attachments.push(audio); else extra.push(AUDIO_FALLBACK);
+  }
   // Subject: "Missed call: <caller>" or "Voicemail: <caller>".
-  sendClaimEmails_(sid, from || 'Unknown caller', '', '', '', label, extra);
+  sendClaimEmails_(sid, from || 'Unknown caller', '', '', '', label, extra, attachments);
   return text_('ok');
+}
+
+/**
+ * Pure: what a phone_voicemail event becomes. No usable transcript and a recording under
+ * SILENT_MAX_SECONDS (or no length known) is a hang up at the greeting: {missed: true}.
+ * Otherwise the Details lines (transcript, Recording SID) and the email's transcript line.
+ */
+function voicemailOutcome_(payload) {
+  var transcript = String(payload.transcript || '').trim();
+  var usable = transcript !== '' && payload.transcription_status !== 'failed';
+  var seconds = typeof payload.recording_duration === 'number' && isFinite(payload.recording_duration) ? payload.recording_duration : null;
+  if (!usable && (seconds === null || seconds < SILENT_MAX_SECONDS)) return { missed: true };
+  var recordingSid = /^RE[0-9a-f]{32}$/.test(String(payload.recording_sid || '')) ? String(payload.recording_sid) : '';
+  var transcriptLine = 'Voicemail transcript: ' + (usable ? transcript : 'unavailable');
+  var details = [transcriptLine];
+  if (recordingSid) details.push('Recording SID: ' + recordingSid);
+  return { missed: false, transcriptLine: transcriptLine, recordingSid: recordingSid, details: details };
+}
+
+/** Pure: attachment name in Hawaii time, e.g. voicemail-2026-12-12-0915.mp3. */
+function voicemailFileName_(date) {
+  return 'voicemail-' + Utilities.formatDate(date, TZ, 'yyyy-MM-dd-HHmm') + '.mp3';
+}
+
+/**
+ * The voicemail MP3 as a named blob, or null (missing properties, any HTTP error, not audio,
+ * empty or over AUDIO_MAX_BYTES). HTTP Basic Auth with the read only API key from Script
+ * Properties. A redirect is followed once, to https only, without the key. Never logs anything.
+ */
+function voicemailAudio_(recordingSid, received) {
+  var p = props_();
+  var account = String(p.TWILIO_ACCOUNT_SID || ''), keySid = String(p.TWILIO_KEY_SID || ''), secret = String(p.TWILIO_KEY_SECRET || '');
+  if (!/^RE[0-9a-f]{32}$/.test(recordingSid) || !/^AC[0-9a-f]{32}$/.test(account) || !/^SK[0-9a-f]{32}$/.test(keySid) || !secret) return null;
+  try {
+    var res = UrlFetchApp.fetch('https://api.twilio.com/2010-04-01/Accounts/' + account + '/Recordings/' + recordingSid + '.mp3', {
+      method: 'get',
+      headers: { Authorization: 'Basic ' + Utilities.base64Encode(keySid + ':' + secret) },
+      muteHttpExceptions: true,
+      followRedirects: false,
+    });
+    var code = res.getResponseCode();
+    if (code >= 300 && code < 400) {
+      var h = res.getHeaders() || {};
+      var next = String(h.Location || h.location || '');
+      if (!/^https:\/\//.test(next)) return null;
+      res = UrlFetchApp.fetch(next, { method: 'get', muteHttpExceptions: true, followRedirects: false });
+      code = res.getResponseCode();
+    }
+    if (code !== 200) return null;
+    var blob = res.getBlob();
+    if (!/^audio\//i.test(String(blob.getContentType() || ''))) return null;
+    var bytes = blob.getBytes();
+    if (!bytes.length || bytes.length > AUDIO_MAX_BYTES) return null;
+    return Utilities.newBlob(bytes, 'audio/mpeg', voicemailFileName_(received));
+  } catch (err) {
+    return null;
+  }
 }
 
 /** Maps Netlify's payload to Leads cells. IP, user agent and referrer are never kept. */
@@ -339,11 +417,11 @@ function claimLead(id, p, sig) {
 }
 
 /**
- * Emails every teammate their Claim link. `extra` (optional) is a list of detail lines, for
- * example a voicemail transcript and recording link. Returns false when the flood cap held the
- * emails back.
+ * Emails every teammate their Claim link. `extra` (optional) is a list of plain detail lines, for
+ * example a voicemail transcript. `attachments` (optional) go on every teammate's email, for
+ * example the voicemail MP3. Returns false when the flood cap held the emails back.
  */
-function sendClaimEmails_(id, first, type, leadType, island, subjectLead, extra) {
+function sendClaimEmails_(id, first, type, leadType, island, subjectLead, extra, attachments) {
   var gate = claimEmailGate_();
   if (!gate.ok) {
     if (gate.alert) mailTeam_(FLOOD_ALERT, FLOOD_ALERT + '.\n\nNew rows are still being added, but claim emails are paused until the count drops.\n\n' + SpreadsheetApp.getActive().getUrl());
@@ -356,17 +434,16 @@ function sendClaimEmails_(id, first, type, leadType, island, subjectLead, extra)
     if (!who) return;
     var link = claimUrl_(id, p);
     var summary = [first || 'New lead', leadType, type, island].filter(String).join(', ');
-    MailApp.sendEmail({
+    var mail = {
       to: who.email,
       subject: subjectLead + ': ' + summary,
       body: subjectLead + ': ' + summary + (lines.length ? '\n\n' + lines.join('\n') : '') + '\n\nClaim it: ' + link + '\n\nLead log: ' + sheetUrl,
       htmlBody: '<p>' + esc_(subjectLead) + ': ' + esc_(summary) + '</p>' +
-        (lines.length ? '<p>' + lines.map(function (l) {
-          var m = /^Recording: (https:\/\/api\.twilio\.com\/\S+)$/.exec(l);
-          return m ? 'Recording: <a href="' + esc_(m[1]) + '">listen</a>' : esc_(l);
-        }).join('<br>') + '</p>' : '') +
+        (lines.length ? '<p>' + lines.map(esc_).join('<br>') + '</p>' : '') +
         '<p><a href="' + esc_(link) + '">Claim it</a></p><p><a href="' + esc_(sheetUrl) + '">Lead log</a></p>',
-    });
+    };
+    if (attachments && attachments.length) mail.attachments = attachments;
+    MailApp.sendEmail(mail);
   });
   return true;
 }

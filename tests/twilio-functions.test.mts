@@ -149,19 +149,40 @@ const GREETING = 'Thanks for calling Elite Construction Management. Please leave
 
 // ---------------------------------------------------------------- voicemail-done
 {
-  reset();
-  const rec = `https://api.twilio.com/2010-04-01/Accounts/AC${randomBytes(16).toString('hex')}/Recordings/RE${randomBytes(16).toString('hex')}`;
-  const out = await run('voicemail-done', CTX, { CallSid: CALL_SID, From: fakeNumber(9), t: '2026-12-05T20:15:00.000Z', TranscriptionStatus: 'completed', TranscriptionText: 'Hi, this is a test about an ADU.', RecordingUrl: rec });
+  const recSid = 'RE' + randomBytes(16).toString('hex');
+  const rec = `https://api.twilio.com/2010-04-01/Accounts/AC${randomBytes(16).toString('hex')}/Recordings/${recSid}`;
+  const lookups: string[] = [];
+  // Stand-in for the service's own Twilio client (context.getTwilioClient), used for the length.
+  const client = (reply: () => Promise<object>) => () => ({ recordings: (sid: string) => ({ fetch: () => { lookups.push(sid); return reply(); } }) });
+  const ctxWith = (reply: () => Promise<object>) => ({ ...CTX, getTwilioClient: client(reply) });
+  const noUrl = (raw: string) => !/recording_url|api\.twilio\.com/.test(raw);
+
+  reset(); lookups.length = 0;
+  const out = await run('voicemail-done', ctxWith(async () => ({ duration: '14' })), { CallSid: CALL_SID, From: fakeNumber(9), t: '2026-12-05T20:15:00.000Z', TranscriptionStatus: 'completed', TranscriptionText: 'Hi, this is a test about an ADU.', RecordingSid: recSid, RecordingUrl: rec });
   const ev = JSON.parse(sent[0]?.body || '{}');
-  ok(out === '' && ev.event === 'phone_voicemail' && ev.call_sid === CALL_SID && ev.from === fakeNumber(9) && ev.called_at === '2026-12-05T20:15:00.000Z' && ev.transcript === 'Hi, this is a test about an ADU.' && ev.recording_url === rec,
-    'voicemail-done: posts phone_voicemail with caller number, call time, transcript and recording URL');
-  ok(relayStatus[0] === 200 && JSON.parse(logged[0] || '{}').transcript === 'Hi, this is a test about an ADU.', 'voicemail-done -> relay -> lead log: accepted and forwarded with the transcript');
+  ok(out === '' && ev.event === 'phone_voicemail' && ev.call_sid === CALL_SID && ev.from === fakeNumber(9) && ev.called_at === '2026-12-05T20:15:00.000Z' && ev.transcript === 'Hi, this is a test about an ADU.',
+    'voicemail-done: posts phone_voicemail with caller number, call time and transcript');
+  ok(ev.recording_sid === recSid && ev.recording_duration === 14 && lookups.join() === recSid, 'voicemail-done: sends the Recording SID and its length (read from the Recording, since the callback has none)');
+  ok(noUrl(sent[0]?.body || ''), 'voicemail-done: never sends a media URL');
+  const fwd = JSON.parse(logged[0] || '{}');
+  ok(relayStatus[0] === 200 && fwd.recording_sid === recSid && fwd.recording_duration === 14 && fwd.transcript === 'Hi, this is a test about an ADU.' && noUrl(logged[0] || ''),
+    'voicemail-done -> relay -> lead log: SID, length and transcript forwarded, no URL');
+
+  reset(); lookups.length = 0;
+  await run('voicemail-done', ctxWith(async () => ({ duration: '99' })), { CallSid: CALL_SID, From: fakeNumber(9), TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: recSid, RecordingDuration: '7' });
+  ok(JSON.parse(sent[0]?.body || '{}').recording_duration === 7 && lookups.length === 0, 'voicemail-done: a RecordingDuration in the callback is used as is, with no lookup');
+
+  reset(); lookups.length = 0;
+  await run('voicemail-done', ctxWith(async () => { throw new Error('auth'); }), { CallSid: CALL_SID, From: fakeNumber(9), t: 'junk', TranscriptionStatus: 'failed', TranscriptionText: 'ignored', RecordingSid: recSid, RecordingUrl: rec });
+  const f = JSON.parse(sent[0]?.body || '{}');
+  ok(f.transcript === '' && f.transcription_status === 'failed' && f.recording_sid === recSid && !('recording_duration' in f) && /Z$/.test(f.called_at) && relayStatus[0] === 200,
+    'voicemail-done: failed transcription and a failed length lookup still log the SID, with no transcript and no length');
+  ok(JSON.parse(logged[0] || '{}').recording_duration === null, 'relay: an unknown length is forwarded as null (the lead log then decides on the transcript alone)');
 
   reset();
-  await run('voicemail-done', CTX, { CallSid: CALL_SID, From: fakeNumber(9), t: 'junk', TranscriptionStatus: 'failed', TranscriptionText: 'ignored', RecordingUrl: rec });
-  const f = JSON.parse(sent[0]?.body || '{}');
-  ok(f.transcript === '' && f.transcription_status === 'failed' && f.recording_url === rec && /Z$/.test(f.called_at) && relayStatus[0] === 200,
-    'voicemail-done: failed transcription still logs the recording link, with no transcript');
+  await run('voicemail-done', CTX, { CallSid: CALL_SID, TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: 'not-a-sid' });
+  const g = JSON.parse(sent[0]?.body || '{}');
+  ok(g.recording_sid === '' && !('recording_duration' in g) && relayStatus[0] === 200, 'voicemail-done: a malformed RecordingSid is dropped, no lookup without a client');
 }
 
 // ---------------------------------------------------------------- relay: sales line events
@@ -204,13 +225,25 @@ const GREETING = 'Thanks for calling Elite Construction Management. Please leave
     ['bad call time', bad({ called_at: 'yesterday' })],
     ['missed call carrying a transcript', bad({ transcript: 'x' })],
     ['recording URL not on api.twilio.com', bad({ event: 'phone_voicemail', recording_url: 'https://evil.invalid/x' })],
+    ['bad Recording SID', bad({ event: 'phone_voicemail', recording_sid: 'RE123' })],
+    ['Recording SID that disagrees with the old URL field', bad({ event: 'phone_voicemail', recording_sid: 'RE' + 'a'.repeat(32), recording_url: `https://api.twilio.com/2010-04-01/Accounts/AC${'b'.repeat(32)}/Recordings/RE${'c'.repeat(32)}` })],
+    ['negative length', bad({ event: 'phone_voicemail', recording_duration: -1 })],
+    ['length as text', bad({ event: 'phone_voicemail', recording_duration: '5' })],
+    ['fractional length', bad({ event: 'phone_voicemail', recording_duration: 1.5 })],
+    ['length over 10 minutes', bad({ event: 'phone_voicemail', recording_duration: 601 })],
+    ['missed call carrying a Recording SID', bad({ recording_sid: 'RE' + 'a'.repeat(32) })],
     ['not JSON', 'not json'],
   ] as const) ok(await call(b, signBody(b, SECRET, now)) === 400, `relay: signed but invalid event (${label}) is rejected (400)`);
 
-  const extra = bad({ event: 'phone_voicemail', transcript: 'hello', recording_url: 'https://api.twilio.com/2010-04-01/x', admin: true });
+  const recSid = 'RE' + 'd'.repeat(32);
+  const extra = bad({ event: 'phone_voicemail', transcript: 'hello', recording_sid: recSid, recording_duration: 12, admin: true });
   await call(extra, signBody(extra, SECRET, now));
   const fwd = JSON.parse(logged[0] || '{}');
-  ok(fwd.source === 'sales-line' && !('admin' in fwd) && fwd.transcript === 'hello', 'relay: forwards only the known fields, marked source sales-line');
+  ok(fwd.source === 'sales-line' && !('admin' in fwd) && fwd.transcript === 'hello' && fwd.recording_sid === recSid && fwd.recording_duration === 12,
+    'relay: forwards only the known fields (Recording SID and length included), marked source sales-line');
+  const legacy = bad({ event: 'phone_voicemail', transcript: 'hello', recording_url: `https://api.twilio.com/2010-04-01/Accounts/AC${'e'.repeat(32)}/Recordings/${recSid}` });
+  ok(await call(legacy, signBody(legacy, SECRET, now)) === 200 && JSON.parse(logged[0] || '{}').recording_sid === recSid && !/recording_url|api\.twilio\.com/.test(logged[0] || ''),
+    'relay: the earlier function version (recording_url) still works; only its RE SID is forwarded, never the URL');
   ok(parsePhoneEvent(Buffer.from(bad({ from: 'Anonymous' })))?.from === 'Anonymous', 'relay: a blocked caller ID ("Anonymous") is accepted');
 }
 

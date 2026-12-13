@@ -20,6 +20,9 @@
 //   leaves Netlify, and a token from one sender can never pass as the other.
 //   The body must be a phone_missed or phone_voicemail event (validated field by field, 400 if not).
 //   The relay forwards a rebuilt JSON object with only the known fields, marked source "sales-line".
+//   Recordings travel as recording_sid (RE...) and recording_duration (whole seconds, or null when
+//   unknown), never as a media URL (2026-12-13). A recording_url from the earlier function version
+//   is read only to take its RE SID, and is never forwarded.
 //   Without LEAD_HOOK_TWILIO_SECRET every sales line event is a 401; form webhooks still work.
 //
 // Secrets: LEAD_HOOK_JWS_SECRET, LEAD_HOOK_TWILIO_SECRET and LEAD_LOG_URL live only in Netlify's
@@ -84,8 +87,13 @@ export type PhoneEvent = {
   called_at: string;
   transcript: string;
   transcription_status: string;
-  recording_url: string;
+  recording_sid: string;
+  recording_duration: number | null;
 };
+
+const RECORDING_SID = /^RE[0-9a-f]{32}$/;
+const LEGACY_RECORDING_URL = /^https:\/\/api\.twilio\.com\/2010-04-01\/Accounts\/AC[0-9a-f]{32}\/Recordings\/(RE[0-9a-f]{32})$/;
+export const MAX_RECORDING_S = 600;
 
 /** The sales line event with only known, checked fields, or null if anything is off. */
 export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
@@ -106,10 +114,22 @@ export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
   if (transcript.length > 5000) return null;
   const status = str('transcription_status');
   if (status && !/^[a-z-]{1,20}$/.test(status)) return null;
-  const recording = str('recording_url');
-  if (recording && !/^https:\/\/api\.twilio\.com\/[A-Za-z0-9/._-]{1,200}$/.test(recording)) return null;
-  if (event === 'phone_missed' && (transcript || recording)) return null;
-  return { source: 'sales-line', event, call_sid: callSid, from, called_at: calledAt, transcript, transcription_status: status, recording_url: recording };
+  let recordingSid = str('recording_sid');
+  if (recordingSid && !RECORDING_SID.test(recordingSid)) return null;
+  const legacyUrl = str('recording_url');
+  if (legacyUrl) {
+    const m = LEGACY_RECORDING_URL.exec(legacyUrl);
+    if (!m || (recordingSid && recordingSid !== m[1])) return null;
+    recordingSid = m[1];
+  }
+  let duration: number | null = null;
+  if (raw.recording_duration !== undefined && raw.recording_duration !== null) {
+    const d = raw.recording_duration;
+    if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > MAX_RECORDING_S) return null;
+    duration = d;
+  }
+  if (event === 'phone_missed' && (transcript || recordingSid || duration !== null)) return null;
+  return { source: 'sales-line', event, call_sid: callSid, from, called_at: calledAt, transcript, transcription_status: status, recording_sid: recordingSid, recording_duration: duration };
 }
 
 export function makeHandler(env: Env, fetchFn: typeof fetch = fetch, log: Log = (l) => console.log(l), now: () => number = Date.now) {
