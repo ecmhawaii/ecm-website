@@ -12,8 +12,9 @@
  *    (Form "sales-line", Source page "Sales line", the Twilio CallSid in the Netlify ID column);
  *    phone_voicemail adds the transcript and the Recording SID to that row (or adds the row),
  *    and the voicemail email carries the audio as an MP3 attachment (2026-12-13). A hang up at
- *    the greeting (no usable transcript and under 3 seconds, or no length known) stays a Missed
- *    call with no voicemail email. No email or cell ever holds a Twilio media link.
+ *    the greeting (no usable transcript and a confirmed length under 3 seconds, looked up in
+ *    Twilio when the event has none) stays a Missed call with no voicemail email. No email or
+ *    cell ever holds a Twilio media link.
  *    Both email every teammate their Claim link with the details.
  *  - doGet: the Claim page (first name, project type, Claim button). The button POSTs through
  *    google.script.run, so email scanners that prefetch links can never claim. Links are signed
@@ -184,7 +185,8 @@ function doPost(e) {
  * phone_missed: new row. phone_voicemail: transcript and Recording SID go on the row of the same
  * call (added if the missed call never arrived), and the email carries the audio. A voicemail
  * that is really a hang up at the greeting (voicemailOutcome_) is handled as a missed call.
- * One row per call; a repeat answers 'duplicate'.
+ * When the event has no recording length and no usable transcript, the length is looked up first
+ * (recordingSeconds_). One row per call; a repeat answers 'duplicate'.
  */
 function phoneEvent_(payload) {
   var label = PHONE_EVENTS[payload.event];
@@ -195,8 +197,15 @@ function phoneEvent_(payload) {
   if (isNaN(received.getTime())) received = new Date();
   var voicemail = null;
   if (payload.event === 'phone_voicemail') {
-    voicemail = voicemailOutcome_(payload);
+    var seconds = typeof payload.recording_duration === 'number' && isFinite(payload.recording_duration) ? payload.recording_duration : null;
+    var lookupFailed = false;
+    if (seconds === null && !hasUsableTranscript_(payload)) {
+      seconds = recordingSeconds_(String(payload.recording_sid || ''));
+      lookupFailed = seconds === null;
+    }
+    voicemail = voicemailOutcome_(payload, seconds);
     if (voicemail.missed) { label = PHONE_EVENTS.phone_missed; voicemail = null; }
+    else if (lookupFailed) voicemail.skipAudio = true; // same key and host: the audio would fail too
   }
   var details = voicemail ? voicemail.details : [];
   var lock = LockService.getScriptLock();
@@ -240,7 +249,7 @@ function phoneEvent_(payload) {
   var attachments = [];
   if (voicemail) {
     extra.push(voicemail.transcriptLine);
-    var audio = voicemail.recordingSid ? voicemailAudio_(voicemail.recordingSid, received) : null;
+    var audio = voicemail.recordingSid && !voicemail.skipAudio ? voicemailAudio_(voicemail.recordingSid, received) : null;
     if (audio) attachments.push(audio); else extra.push(AUDIO_FALLBACK);
   }
   // Subject: "Missed call: <caller>" or "Voicemail: <caller>".
@@ -248,16 +257,22 @@ function phoneEvent_(payload) {
   return text_('ok');
 }
 
+/** Pure: true when the voicemail has a transcript worth showing. */
+function hasUsableTranscript_(payload) {
+  return String(payload.transcript || '').trim() !== '' && payload.transcription_status !== 'failed';
+}
+
 /**
- * Pure: what a phone_voicemail event becomes. No usable transcript and a recording under
- * SILENT_MAX_SECONDS (or no length known) is a hang up at the greeting: {missed: true}.
- * Otherwise the Details lines (transcript, Recording SID) and the email's transcript line.
+ * Pure: what a phone_voicemail event becomes, given the recording length in seconds (null when
+ * unknown). Only a confirmed length under SILENT_MAX_SECONDS with no usable transcript is a hang
+ * up at the greeting: {missed: true}. An unknown length keeps the voicemail, because losing a
+ * real message is worse than one extra email. Otherwise the Details lines (transcript, Recording
+ * SID) and the email's transcript line.
  */
-function voicemailOutcome_(payload) {
+function voicemailOutcome_(payload, seconds) {
   var transcript = String(payload.transcript || '').trim();
-  var usable = transcript !== '' && payload.transcription_status !== 'failed';
-  var seconds = typeof payload.recording_duration === 'number' && isFinite(payload.recording_duration) ? payload.recording_duration : null;
-  if (!usable && (seconds === null || seconds < SILENT_MAX_SECONDS)) return { missed: true };
+  var usable = hasUsableTranscript_(payload);
+  if (!usable && typeof seconds === 'number' && seconds < SILENT_MAX_SECONDS) return { missed: true };
   var recordingSid = /^RE[0-9a-f]{32}$/.test(String(payload.recording_sid || '')) ? String(payload.recording_sid) : '';
   var transcriptLine = 'Voicemail transcript: ' + (usable ? transcript : 'unavailable');
   var details = [transcriptLine];
@@ -271,21 +286,52 @@ function voicemailFileName_(date) {
 }
 
 /**
+ * Base URL and fetch options for one Recording, with HTTP Basic Auth from the read only API key
+ * in Script Properties, or null when a property or the SID is missing or malformed.
+ */
+function twilioRecording_(recordingSid) {
+  var p = props_();
+  var account = String(p.TWILIO_ACCOUNT_SID || ''), keySid = String(p.TWILIO_KEY_SID || ''), secret = String(p.TWILIO_KEY_SECRET || '');
+  if (!/^RE[0-9a-f]{32}$/.test(recordingSid) || !/^AC[0-9a-f]{32}$/.test(account) || !/^SK[0-9a-f]{32}$/.test(keySid) || !secret) return null;
+  return {
+    url: 'https://api.twilio.com/2010-04-01/Accounts/' + account + '/Recordings/' + recordingSid,
+    options: {
+      method: 'get',
+      headers: { Authorization: 'Basic ' + Utilities.base64Encode(keySid + ':' + secret) },
+      muteHttpExceptions: true,
+      followRedirects: false,
+    },
+  };
+}
+
+/**
+ * The recording's length in whole seconds from its .json resource ("duration", a string), or
+ * null on any failure (missing properties, HTTP error, bad JSON, length not final). Never logs.
+ */
+function recordingSeconds_(recordingSid) {
+  var rec = twilioRecording_(recordingSid);
+  if (!rec) return null;
+  try {
+    var res = UrlFetchApp.fetch(rec.url + '.json', rec.options);
+    if (res.getResponseCode() !== 200) return null;
+    var data = JSON.parse(res.getContentText());
+    var raw = String(data && data.duration != null ? data.duration : '');
+    return /^\d{1,5}$/.test(raw) ? Number(raw) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
  * The voicemail MP3 as a named blob, or null (missing properties, any HTTP error, not audio,
  * empty or over AUDIO_MAX_BYTES). HTTP Basic Auth with the read only API key from Script
  * Properties. A redirect is followed once, to https only, without the key. Never logs anything.
  */
 function voicemailAudio_(recordingSid, received) {
-  var p = props_();
-  var account = String(p.TWILIO_ACCOUNT_SID || ''), keySid = String(p.TWILIO_KEY_SID || ''), secret = String(p.TWILIO_KEY_SECRET || '');
-  if (!/^RE[0-9a-f]{32}$/.test(recordingSid) || !/^AC[0-9a-f]{32}$/.test(account) || !/^SK[0-9a-f]{32}$/.test(keySid) || !secret) return null;
+  var rec = twilioRecording_(recordingSid);
+  if (!rec) return null;
   try {
-    var res = UrlFetchApp.fetch('https://api.twilio.com/2010-04-01/Accounts/' + account + '/Recordings/' + recordingSid + '.mp3', {
-      method: 'get',
-      headers: { Authorization: 'Basic ' + Utilities.base64Encode(keySid + ':' + secret) },
-      muteHttpExceptions: true,
-      followRedirects: false,
-    });
+    var res = UrlFetchApp.fetch(rec.url + '.mp3', rec.options);
     var code = res.getResponseCode();
     if (code >= 300 && code < 400) {
       var h = res.getHeaders() || {};

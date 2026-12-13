@@ -151,38 +151,42 @@ const GREETING = 'Thanks for calling Elite Construction Management. Please leave
 {
   const recSid = 'RE' + randomBytes(16).toString('hex');
   const rec = `https://api.twilio.com/2010-04-01/Accounts/AC${randomBytes(16).toString('hex')}/Recordings/${recSid}`;
-  const lookups: string[] = [];
-  // Stand-in for the service's own Twilio client (context.getTwilioClient), used for the length.
-  const client = (reply: () => Promise<object>) => () => ({ recordings: (sid: string) => ({ fetch: () => { lookups.push(sid); return reply(); } }) });
-  const ctxWith = (reply: () => Promise<object>) => ({ ...CTX, getTwilioClient: client(reply) });
   const noUrl = (raw: string) => !/recording_url|api\.twilio\.com/.test(raw);
+  // "Add my Twilio Credentials to ENV" stays off: a client getter that must never be called.
+  let clientCalls = 0;
+  const CTX_NO_CREDS = { ...CTX, getTwilioClient: () => { clientCalls++; throw new Error('no credentials'); } };
 
-  reset(); lookups.length = 0;
-  const out = await run('voicemail-done', ctxWith(async () => ({ duration: '14' })), { CallSid: CALL_SID, From: fakeNumber(9), t: '2026-12-05T20:15:00.000Z', TranscriptionStatus: 'completed', TranscriptionText: 'Hi, this is a test about an ADU.', RecordingSid: recSid, RecordingUrl: rec });
+  reset();
+  const out = await run('voicemail-done', CTX_NO_CREDS, { CallSid: CALL_SID, From: fakeNumber(9), t: '2026-12-05T20:15:00.000Z', TranscriptionStatus: 'completed', TranscriptionText: 'Hi, this is a test about an ADU.', RecordingSid: recSid, RecordingUrl: rec });
   const ev = JSON.parse(sent[0]?.body || '{}');
   ok(out === '' && ev.event === 'phone_voicemail' && ev.call_sid === CALL_SID && ev.from === fakeNumber(9) && ev.called_at === '2026-12-05T20:15:00.000Z' && ev.transcript === 'Hi, this is a test about an ADU.',
     'voicemail-done: posts phone_voicemail with caller number, call time and transcript');
-  ok(ev.recording_sid === recSid && ev.recording_duration === 14 && lookups.join() === recSid, 'voicemail-done: sends the Recording SID and its length (read from the Recording, since the callback has none)');
+  ok(ev.recording_sid === recSid && !('recording_duration' in ev) && clientCalls === 0, 'voicemail-done: always sends the Recording SID; no length when Twilio sent none, and no Twilio credentials used');
   ok(noUrl(sent[0]?.body || ''), 'voicemail-done: never sends a media URL');
   const fwd = JSON.parse(logged[0] || '{}');
-  ok(relayStatus[0] === 200 && fwd.recording_sid === recSid && fwd.recording_duration === 14 && fwd.transcript === 'Hi, this is a test about an ADU.' && noUrl(logged[0] || ''),
-    'voicemail-done -> relay -> lead log: SID, length and transcript forwarded, no URL');
+  ok(relayStatus[0] === 200 && fwd.recording_sid === recSid && fwd.recording_duration === null && fwd.transcript === 'Hi, this is a test about an ADU.' && noUrl(logged[0] || ''),
+    'voicemail-done -> relay -> lead log: SID and transcript forwarded, length null (the lead log looks it up), no URL');
 
-  reset(); lookups.length = 0;
-  await run('voicemail-done', ctxWith(async () => ({ duration: '99' })), { CallSid: CALL_SID, From: fakeNumber(9), TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: recSid, RecordingDuration: '7' });
-  ok(JSON.parse(sent[0]?.body || '{}').recording_duration === 7 && lookups.length === 0, 'voicemail-done: a RecordingDuration in the callback is used as is, with no lookup');
+  reset();
+  await run('voicemail-done', CTX_NO_CREDS, { CallSid: CALL_SID, From: fakeNumber(9), TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: recSid, RecordingDuration: '7' });
+  ok(JSON.parse(sent[0]?.body || '{}').recording_duration === 7 && JSON.parse(logged[0] || '{}').recording_duration === 7 && clientCalls === 0,
+    'voicemail-done: a RecordingDuration on the event is sent as the length and forwarded by the relay');
 
-  reset(); lookups.length = 0;
-  await run('voicemail-done', ctxWith(async () => { throw new Error('auth'); }), { CallSid: CALL_SID, From: fakeNumber(9), t: 'junk', TranscriptionStatus: 'failed', TranscriptionText: 'ignored', RecordingSid: recSid, RecordingUrl: rec });
+  reset();
+  await run('voicemail-done', CTX_NO_CREDS, { CallSid: CALL_SID, From: fakeNumber(9), TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: recSid, RecordingDuration: 'abc' });
+  ok(!('recording_duration' in JSON.parse(sent[0]?.body || '{}')), 'voicemail-done: a malformed RecordingDuration is dropped');
+
+  reset();
+  await run('voicemail-done', CTX, { CallSid: CALL_SID, From: fakeNumber(9), t: 'junk', TranscriptionStatus: 'failed', TranscriptionText: 'ignored', RecordingSid: recSid, RecordingUrl: rec });
   const f = JSON.parse(sent[0]?.body || '{}');
-  ok(f.transcript === '' && f.transcription_status === 'failed' && f.recording_sid === recSid && !('recording_duration' in f) && /Z$/.test(f.called_at) && relayStatus[0] === 200,
-    'voicemail-done: failed transcription and a failed length lookup still log the SID, with no transcript and no length');
-  ok(JSON.parse(logged[0] || '{}').recording_duration === null, 'relay: an unknown length is forwarded as null (the lead log then decides on the transcript alone)');
+  ok(f.transcript === '' && f.transcription_status === 'failed' && f.recording_sid === recSid && /Z$/.test(f.called_at) && relayStatus[0] === 200,
+    'voicemail-done: failed transcription still logs the SID, with no transcript');
 
   reset();
   await run('voicemail-done', CTX, { CallSid: CALL_SID, TranscriptionStatus: 'completed', TranscriptionText: 'x', RecordingSid: 'not-a-sid' });
   const g = JSON.parse(sent[0]?.body || '{}');
-  ok(g.recording_sid === '' && !('recording_duration' in g) && relayStatus[0] === 200, 'voicemail-done: a malformed RecordingSid is dropped, no lookup without a client');
+  ok(g.recording_sid === '' && relayStatus[0] === 200, 'voicemail-done: a malformed RecordingSid is dropped');
+  ok(!/getTwilioClient/.test(readFileSync(join(DIR, 'voicemail-done.js'), 'utf8').replace(/^\s*\/\/.*$/gm, '')), 'voicemail-done: no getTwilioClient() call in the code');
 }
 
 // ---------------------------------------------------------------- relay: sales line events

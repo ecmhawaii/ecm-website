@@ -12,7 +12,7 @@ No phone numbers, keys or tokens belong in this folder. Agent numbers and the ke
 4. If nobody presses 1 within 20 seconds, the caller hears the greeting and can leave a voicemail of up to 2 minutes (`after-dial`).
 5. Every missed call goes to the lead log right away as a "Missed call" row, and every lead log teammate gets an email (`after-dial`). From 2026-12-12 that is all four, Ellard, Bleys, Diego and Jesse, once `TEAM_4` is set in the lead log.
 6. When the voicemail is transcribed, the same row becomes "Voicemail" with the transcript and the Recording SID, and everyone gets a second email with the voicemail attached as an MP3 they can tap to play (`voicemail-done`, then the lead log).
-7. A caller who hangs up at the greeting without a message stays a "Missed call": no usable transcript and a recording under 3 seconds (or no length known) sends no voicemail email.
+7. A caller who hangs up at the greeting without a message stays a "Missed call": no usable transcript and a confirmed recording length under 3 seconds sends no voicemail email. If the length cannot be found, the message is kept as a Voicemail.
 
 | File | Path | Visibility |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ No phone numbers, keys or tokens belong in this folder. Agent numbers and the ke
 - **Protected:** Twilio checks the request signature, so only Twilio can call these paths.
 - **Private:** not reachable by URL. It holds the signing code that `after-dial` and `voicemail-done` share.
 
-`voicemail-done` sends the Recording SID (starts with RE) and the recording length in seconds, never a media URL. Twilio's transcription callback does not include the length, so `voicemail-done` reads it from the Recording with the service's own Twilio client. The lead log then downloads the MP3 itself with a read only key of its own (`ops/lead-log/README.md`, "Update of 2026-12-12").
+`voicemail-done` sends the Recording SID (starts with RE), never a media URL, and needs no Twilio credentials. It sends a recording length only if Twilio put `RecordingDuration` on the request, which Twilio's transcription callback normally does not. The lead log then looks the length up itself and downloads the MP3, both with a read only key of its own (`ops/lead-log/README.md`, "Update of 2026-12-12").
 
 Events go to the site's lead relay (`/api/lead-hook`). They are signed the same way Netlify signs form webhooks: an HS256 JWS with a SHA-256 of the body. There are three differences:
 
@@ -54,26 +54,24 @@ Do these in order. Menu names are from Twilio's console as of late 2026 and may 
 12. Settings > Environment Variables: add `AGENT_1`, `AGENT_2`, `AGENT_3` and `AGENT_4`, one cell number each (Ellard, Bleys, Diego, Jesse), written as +1 and the ten digits with no spaces.
 13. Settings > Environment Variables: add `LEAD_HOOK_URL`. Before launch, use `https://deploy-preview-2--ecmhawaii.netlify.app/api/lead-hook`. At launch, change it to `https://www.ecmhawaii.com/api/lead-hook`. It must not redirect, so use the www address exactly.
 14. Settings > Environment Variables: add `LEAD_HOOK_SECRET`, copied from Bitwarden. Never paste it into a chat, email or this repo.
-15. Settings > Environment Variables: keep "Add my Twilio Credentials (ACCOUNT_SID) and (AUTH_TOKEN) to ENV" ticked (it is on by default). `voicemail-done` needs it to read each voicemail's length.
-16. Click Deploy All.
-17. Phone Numbers > Manage > Active numbers > the new number > Voice Configuration > "A call comes in": Function, service `ecm-sales-line`, path `/incoming`. Save.
+15. Click Deploy All.
+16. Phone Numbers > Manage > Active numbers > the new number > Voice Configuration > "A call comes in": Function, service `ecm-sales-line`, path `/incoming`. Save.
 
 ### Netlify and the lead log
 
-18. In Bitwarden, create the key first: a new long random string (40 or more letters and numbers). This is the value for step 14 and step 19.
-19. Netlify > Site configuration > Environment variables: add `LEAD_HOOK_TWILIO_SECRET`, marked secret, with the step 18 value for all deploy contexts. Then trigger a new deploy.
-20. Lead log: paste the new `ops/lead-log/Code.gs` and redeploy it, following "Updating the deployed code" in `ops/lead-log/README.md`.
-21. Lead log: in Script Properties, add `TEAM_3_NAME` and `TEAM_3_EMAIL` for Diego and `TEAM_4_NAME` and `TEAM_4_EMAIL` for Jesse.
-22. Lead log: create the read only recordings key and add `TWILIO_ACCOUNT_SID`, `TWILIO_KEY_SID` and `TWILIO_KEY_SECRET`, following "Update of 2026-12-12" in `ops/lead-log/README.md`.
-23. Put the sales line number on the site: a Claude session sets `PHONE` in `src/content/site.ts` on a branch, and Ellard merges the pull request.
+17. In Bitwarden, create the key first: a new long random string (40 or more letters and numbers). This is the value for step 14 and step 18.
+18. Netlify > Site configuration > Environment variables: add `LEAD_HOOK_TWILIO_SECRET`, marked secret, with the step 17 value for all deploy contexts. Then trigger a new deploy.
+19. Lead log: paste the new `ops/lead-log/Code.gs` and redeploy it, following "Updating the deployed code" in `ops/lead-log/README.md`.
+20. Lead log: in Script Properties, add `TEAM_3_NAME` and `TEAM_3_EMAIL` for Diego and `TEAM_4_NAME` and `TEAM_4_EMAIL` for Jesse.
+21. Lead log: create the read only recordings key and add `TWILIO_ACCOUNT_SID`, `TWILIO_KEY_SID` and `TWILIO_KEY_SECRET`, following "Update of 2026-12-12" in `ops/lead-log/README.md`.
+22. Put the sales line number on the site: a Claude session sets `PHONE` in `src/content/site.ts` on a branch, and Ellard merges the pull request.
 
 ### Update of 2026-12-12 (for the service already deployed)
 
-1. In the `ecm-sales-line` service, open `/voicemail-done`, replace its code with `functions/voicemail-done.js`, and Save.
-2. Settings > Environment Variables: check that "Add my Twilio Credentials (ACCOUNT_SID) and (AUTH_TOKEN) to ENV" is ticked.
-3. Click Deploy All.
-4. Do the lead log steps in `ops/lead-log/README.md`, "Update of 2026-12-12".
-5. Until step 1 is done, the relay still accepts the old `/voicemail-done`. It takes only the Recording SID from it, but the old version sends no length, so a voicemail whose transcription fails is treated as a hang up.
+1. In the `ecm-sales-line` service, open `/voicemail-done`, replace its code with `functions/voicemail-done.js`, and Save. The new version needs no Twilio credentials.
+2. Click Deploy All.
+3. Do the lead log steps in `ops/lead-log/README.md`, "Update of 2026-12-12".
+4. Until step 1 is done, the relay still accepts the old `/voicemail-done` and takes only the Recording SID from it. The lead log looks up the length either way.
 
 ## Test plan
 
@@ -106,4 +104,4 @@ Twilio's Functions logs show only short status lines. The functions never log ca
 
 ## Tests
 
-`npm run test:twilio` checks each function's TwiML, the relay's handling of both events (including bad signatures and the Recording SID and length), and the lead log's voicemail handling (`tests/lead-log.test.mts`: four teammates, the MP3 attachment, the fallback line, silent hang ups). It uses fake numbers made at run time and throwaway keys. To build the TwiML with Twilio's real helper library instead of the built-in stand-in, set `TWILIO_LIB` to the path of an installed `twilio` package.
+`npm run test:twilio` checks each function's TwiML, the relay's handling of both events (including bad signatures, the Recording SID, and a length only when Twilio sends one), and the lead log's voicemail handling (`tests/lead-log.test.mts`: four teammates, the MP3 attachment, the fallback line, the length lookup and its failure, silent hang ups). It uses fake numbers made at run time and throwaway keys. To build the TwiML with Twilio's real helper library instead of the built-in stand-in, set `TWILIO_LIB` to the path of an installed `twilio` package.

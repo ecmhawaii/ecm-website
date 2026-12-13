@@ -31,7 +31,7 @@ class FakeBlob {
   getContentType() { return this.type; }
   getName() { return this.name; }
 }
-type FetchReply = { code: number; type?: string; size?: number; headers?: Record<string, string> } | 'throw';
+type FetchReply = { code: number; type?: string; size?: number; headers?: Record<string, string>; text?: string } | 'throw';
 
 // Hawaii time formatting for the patterns Code.gs uses.
 function formatDate(d: Date, tz: string, pattern: string) {
@@ -61,11 +61,14 @@ function makeSheet(headers: string[]) {
   return { sh, data };
 }
 
-function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[] } = {}) {
+// `fetch`: replies for the audio (.mp3 and any redirect). `json`: replies for the length lookup
+// (Recordings/{Sid}.json). Each list is used in order; an empty list answers 500.
+function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; json?: FetchReply[] } = {}) {
   const mails: Mail[] = [];
   const fetches: FetchCall[] = [];
   const logs: string[] = [];
   const replies = (opts.fetch || [{ code: 200, type: 'audio/mpeg', size: 1000 }]).slice();
+  const jsonReplies = (opts.json || [{ code: 200, type: 'application/json', text: '{"sid":"x","duration":"14"}' }]).slice();
   const props: Record<string, string> = {
     WEBHOOK_KEY: 'k', CLAIM_SECRET: 's', WEB_APP_URL: 'https://script.invalid/exec',
     TWILIO_ACCOUNT_SID: ACCOUNT, TWILIO_KEY_SID: KEY_SID, TWILIO_KEY_SECRET: KEY_SECRET,
@@ -93,11 +96,12 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[] } = 
     UrlFetchApp: {
       fetch: (url: string, o: any) => {
         fetches.push({ url, opts: o });
-        const r = replies.shift() || { code: 500 };
+        const r = (url.endsWith('.json') ? jsonReplies : replies).shift() || { code: 500 };
         if (r === 'throw') throw new Error('network');
         return {
           getResponseCode: () => r.code,
           getHeaders: () => r.headers || {},
+          getContentText: () => r.text ?? '',
           getBlob: () => new FakeBlob(new Array(r.size ?? 1000).fill(1), r.type || 'application/octet-stream'),
         };
       },
@@ -231,13 +235,59 @@ for (const [label, opts] of [
   t.post(voicemail(sid, { transcript: '', transcription_status: 'completed', recording_duration: 1 }));
   ok(t.rows()[0].type === 'Missed call' && t.mails.length === 0, 'silent hang up (empty transcript, 1 s): row stays Missed call, no email');
 }
+// Length from the event: no lookup.
 {
   const t = setup();
+  t.post(voicemail(callSid(), { transcript: '', transcription_status: 'failed', recording_duration: 2 }));
+  ok(!t.fetches.some((f) => f.url.endsWith('.json')), 'length from the event: no length lookup');
+}
+// Length from the lead log's own lookup.
+{
+  const t = setup({ json: [{ code: 200, type: 'application/json', text: '{"sid":"x","duration":"2"}' }] });
   const sid = callSid();
   t.post(missed(sid));
   t.mails.length = 0;
   t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
-  ok(t.rows()[0].type === 'Missed call' && t.mails.length === 0, 'no length known and failed transcript: treated as a hang up (Missed call, no email)');
+  const look = t.fetches.find((f) => f.url.endsWith('.json'));
+  ok(!!look && look.url === `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT}/Recordings/${REC_SID}.json`
+    && look.opts.headers?.Authorization === 'Basic ' + Buffer.from(`${KEY_SID}:${KEY_SECRET}`).toString('base64') && look.opts.muteHttpExceptions === true,
+    'length lookup: GET Recordings/{Sid}.json with the same Basic Auth key, muteHttpExceptions on');
+  ok(t.rows()[0].type === 'Missed call' && t.mails.length === 0 && !t.fetches.some((f) => f.url.endsWith('.mp3')),
+    'length lookup says 2 s and the transcript failed: stays Missed call, no email, no audio fetch');
+  ok(!t.logs.length, 'length lookup: nothing logged');
+}
+{
+  const t = setup({ json: [{ code: 200, type: 'application/json', text: '{"duration":"8"}' }] });
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
+  ok(t.rows()[0].type === 'Voicemail' && t.mails.length === 4 && t.mails.every((m) => /Voicemail transcript: unavailable/.test(m.body) && m.attachments?.length === 1),
+    'length lookup says 8 s and the transcript failed: Voicemail, "transcript unavailable", audio attached');
+}
+{
+  const t = setup();
+  t.post(voicemail(callSid(), { recording_duration: null }));
+  ok(!t.fetches.some((f) => f.url.endsWith('.json')) && t.mails.every((m) => m.attachments?.length === 1), 'usable transcript and no length: no lookup needed, audio attached');
+}
+// Lookup failure: keep the voicemail.
+for (const [label, opts] of [
+  ['the lookup returns 404', { json: [{ code: 404 }] }],
+  ['the lookup throws', { json: ['throw'] }],
+  ['the lookup returns bad JSON', { json: [{ code: 200, text: 'not json' }] }],
+  ['the length is not final ("-1")', { json: [{ code: 200, text: '{"duration":"-1"}' }] }],
+  ['the key properties are missing', { props: { TWILIO_KEY_SID: '' } }],
+] as const) {
+  const t = setup(opts as any);
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
+  const row = t.rows()[0];
+  ok(row.type === 'Voicemail' && row.details.includes('Voicemail transcript: unavailable') && row.details.includes(`Recording SID: ${REC_SID}`)
+    && t.mails.length === 4 && t.mails.every((m) => /^Voicemail: /.test(m.subject) && /Voicemail transcript: unavailable/.test(m.body) && m.body.includes(FALLBACK) && !m.attachments)
+    && !t.fetches.some((f) => f.url.endsWith('.mp3')) && !t.logs.length,
+    `lookup failure (${label}): still a Voicemail with "transcript unavailable" and the audio fallback line, to all four`);
 }
 {
   const t = setup();
