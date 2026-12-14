@@ -110,11 +110,15 @@ export type ImageSlot = {
 
 // Local, optimized by Astro's Image component.
 export const logo = { src: ecmLogo, alt: 'Elite Construction Management logo' };
-// Hero (2026-11-23): Ellard picked exterior-1, but it is only 1067px wide and looked soft when
-// stretched to 1440 and 1920px wide (1.35x to 1.8x upscale). exterior-2 (2400px) stays sharp.
-// 2026-11-27: the edited copy (tone only, same 2400x1800 framing).
-const HERO_SRC = hawaiiIslandNewHomeExterior2Edit;
+// Hero (2026-12-14): Ellard chose the blue sky Big Island house (exterior-1-edit), knowing it is
+// only 922px wide and looks softer on large screens (stretched up to 1920px). Replace it with the
+// full size original when that arrives. The home page project card shows exterior-2-edit instead
+// (site.ts homeCover), so the home page never shows the same photo twice.
+const HERO_SRC = hawaiiIslandNewHomeExterior1Edit;
 export const hero = { src: HERO_SRC, alt: 'New single family home built by Elite Construction Management on the Big Island', placeholder: false };
+// Share card (og:image, 1200x630) on every page. Kept on the sharp 2400px exterior-2-edit when the
+// hero moved to the 922px photo (2026-12-14), so the share image is never stretched.
+export const share = { src: hawaiiIslandNewHomeExterior2Edit, alt: 'New single family home built by Elite Construction Management on the Big Island' };
 
 const job = (src: ImageMetadata, alt: string, position?: ImageSlot['position'], keepAspect?: boolean): ImageSlot => ({ src, alt, placeholder: false, position, keepAspect });
 
@@ -206,6 +210,8 @@ export const photos: Record<string, ImageSlot> = {
 // concrete-walkway-3 is not used anywhere: two crew faces are clearly readable (SOURCES.md).
 // Edited copies for the home page (2026-11-27). The originals stay under their own keys for the portfolio.
 photos['hawaii-island-new-home-exterior-1-edit'] = job(hawaiiIslandNewHomeExterior1Edit, 'Front of a new single family home on the Big Island with a garage and covered porch');
+// Home page project card for the Big Island new homes (2026-12-14), now that exterior-1-edit is the hero.
+photos['hawaii-island-new-home-exterior-2-edit'] = job(hawaiiIslandNewHomeExterior2Edit, 'New single family home on the Big Island');
 photos['hawaii-island-new-home-exterior-4-edit'] = job(hawaiiIslandNewHomeExterior4Edit, 'Front of a new home on the Big Island with a covered porch and French doors');
 photos['waianae-addition-framing-3-edit'] = job(waianaeAdditionFraming3Edit, photos['waianae-addition-framing-3'].alt);
 photos['drivewayDuring-edit'] = job(drivewayDuringEdit, photos.drivewayDuring.alt);
