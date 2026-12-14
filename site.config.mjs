@@ -12,4 +12,4 @@ export const SITE_NOINDEX = false;
 // Set it to the launch date before the production deploy (docs/launch-runbook.md, step 2.3).
 // While it is '', neither page shows a date line, a production build prints a warning and
 // check:launch reports it. One value for both pages: src/content/legal.ts reads it.
-export const LEGAL_EFFECTIVE_DATE = '2026-12-13';
+export const LEGAL_EFFECTIVE_DATE = '2026-12-14';
