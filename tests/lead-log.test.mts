@@ -1,0 +1,327 @@
+// Tests for ops/lead-log/Code.gs (sales line rows, voicemail audio, four teammates).
+// Run: npm run test:lead-log (also part of npm run test:twilio)
+// Code.gs runs unchanged inside a Node vm with small fakes for the Apps Script services it uses
+// (SpreadsheetApp, MailApp, UrlFetchApp, Utilities, PropertiesService, LockService). Throwaway
+// values only: fake emails on .invalid, made up SIDs, no network.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import vm from 'node:vm';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CODE = readFileSync(join(ROOT, 'ops', 'lead-log', 'Code.gs'), 'utf8');
+let fails = 0;
+const ok = (cond: boolean, msg: string) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${msg}`); if (!cond) fails++; };
+
+const hex = (n: number) => randomBytes(n).toString('hex');
+const ACCOUNT = 'AC' + hex(16);
+const KEY_SID = 'SK' + hex(16);
+const KEY_SECRET = hex(16);
+const TEAM = ['1', '2', '3', '4'].map((n) => ({ name: `Person ${n}`, email: `person${n}@example.invalid` }));
+const fakeNumber = (i: number) => ['+1', '808', '555', '01', String(10 + i)].join('');
+
+// ------------------------------------------------------------------ fakes
+type Mail = { to: string; subject: string; body: string; htmlBody?: string; attachments?: FakeBlob[] };
+type FetchCall = { url: string; opts: any };
+class FakeBlob {
+  bytes: number[]; type: string; name: string;
+  constructor(bytes: number[], type: string, name = '') { this.bytes = bytes; this.type = type; this.name = name; }
+  getBytes() { return this.bytes; }
+  getContentType() { return this.type; }
+  getName() { return this.name; }
+}
+type FetchReply = { code: number; type?: string; size?: number; headers?: Record<string, string>; text?: string } | 'throw';
+
+// Hawaii time formatting for the patterns Code.gs uses.
+function formatDate(d: Date, tz: string, pattern: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' })
+    .formatToParts(d).map((p) => [p.type, p.value]));
+  const h24 = Number(parts.hour) % 24;
+  const month = Number(parts.month);
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const map: Record<string, string> = {
+    yyyy: parts.year, MMM: names[month - 1], MM: parts.month, dd: parts.day, d: String(Number(parts.day)),
+    HH: String(h24).padStart(2, '0'), h: String(h24 % 12 || 12), mm: parts.minute, a: h24 < 12 ? 'AM' : 'PM', EEE: parts.weekday, u: '1',
+  };
+  return pattern.replace(/yyyy|MMM|MM|dd|EEE|HH|mm|d|h|a|u/g, (t) => map[t]);
+}
+
+function makeSheet(headers: string[]) {
+  const data: any[][] = [headers.slice()];
+  const range = (r: number, c: number, nr = 1, nc = 1) => ({
+    getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (data[r - 1 + i] || [])[c - 1 + j] ?? '')),
+    getValue: () => (data[r - 1] || [])[c - 1] ?? '',
+    setValues: (v: any[][]) => v.forEach((row, i) => { data[r - 1 + i] = data[r - 1 + i] || new Array(headers.length).fill(''); row.forEach((x, j) => { data[r - 1 + i][c - 1 + j] = x; }); }),
+    setValue: (x: any) => { data[r - 1] = data[r - 1] || new Array(headers.length).fill(''); data[r - 1][c - 1] = x; },
+    insertCheckboxes: () => {}, setDataValidation: () => {}, setNumberFormat: () => {}, setFontWeight: () => {},
+    createTextFinder: (t: string) => ({ matchEntireCell: () => ({ findNext: () => { for (let i = r - 1; i < r - 1 + nr; i++) if (String((data[i] || [])[c - 1]) === t) return { getRow: () => i + 1 }; return null; } }) }),
+  });
+  const sh = { getName: () => 'Leads', getLastRow: () => data.length, getLastColumn: () => headers.length, getMaxRows: () => Math.max(data.length, 5), insertRowsAfter: () => {}, getRange: range };
+  return { sh, data };
+}
+
+// `fetch`: replies for the audio (.mp3 and any redirect). `json`: replies for the length lookup
+// (Recordings/{Sid}.json). Each list is used in order; an empty list answers 500.
+function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; json?: FetchReply[] } = {}) {
+  const mails: Mail[] = [];
+  const fetches: FetchCall[] = [];
+  const logs: string[] = [];
+  const replies = (opts.fetch || [{ code: 200, type: 'audio/mpeg', size: 1000 }]).slice();
+  const jsonReplies = (opts.json || [{ code: 200, type: 'application/json', text: '{"sid":"x","duration":"14"}' }]).slice();
+  const props: Record<string, string> = {
+    WEBHOOK_KEY: 'k', CLAIM_SECRET: 's', WEB_APP_URL: 'https://script.invalid/exec',
+    TWILIO_ACCOUNT_SID: ACCOUNT, TWILIO_KEY_SID: KEY_SID, TWILIO_KEY_SECRET: KEY_SECRET,
+    ...Object.fromEntries(TEAM.flatMap((p, i) => [[`TEAM_${i + 1}_NAME`, p.name], [`TEAM_${i + 1}_EMAIL`, p.email]])),
+    ...(opts.props || {}),
+  };
+  for (const k of Object.keys(props)) if (props[k] === '') delete props[k];
+  const docProps: Record<string, string> = {};
+  let sheet: ReturnType<typeof makeSheet>;
+  const spy = (kind: string) => (...a: unknown[]) => logs.push(kind + ' ' + a.map(String).join(' '));
+  const ctx: any = {
+    console: { log: spy('console.log'), error: spy('console.error'), warn: spy('console.warn'), info: spy('console.info') },
+    Logger: { log: spy('Logger.log') },
+    Date, JSON, Math, String, Number, Object, Array, isNaN, isFinite, encodeURIComponent, RegExp,
+    PropertiesService: {
+      getScriptProperties: () => ({ getProperties: () => ({ ...props }) }),
+      getDocumentProperties: () => ({ getProperty: (k: string) => docProps[k] ?? null, setProperty: (k: string, v: string) => { docProps[k] = v; } }),
+    },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    SpreadsheetApp: {
+      newDataValidation: () => { const b: any = { requireValueInList: () => b, setAllowInvalid: () => b, build: () => ({}) }; return b; },
+      getActive: () => ({ getSheetByName: (n: string) => (n === 'Leads' ? sheet.sh : { getDataRange: () => ({ getValues: () => [['Setting', 'Value']] }) }), getUrl: () => 'https://sheet.invalid' }),
+    },
+    MailApp: { sendEmail: (m: Mail) => mails.push(m) },
+    UrlFetchApp: {
+      fetch: (url: string, o: any) => {
+        fetches.push({ url, opts: o });
+        const r = (url.endsWith('.json') ? jsonReplies : replies).shift() || { code: 500 };
+        if (r === 'throw') throw new Error('network');
+        return {
+          getResponseCode: () => r.code,
+          getHeaders: () => r.headers || {},
+          getContentText: () => r.text ?? '',
+          getBlob: () => new FakeBlob(new Array(r.size ?? 1000).fill(1), r.type || 'application/octet-stream'),
+        };
+      },
+    },
+    Utilities: {
+      formatDate,
+      base64Encode: (s: string) => Buffer.from(s, 'utf8').toString('base64'),
+      computeHmacSha256Signature: () => [1, 2, 3],
+      base64EncodeWebSafe: () => 'sig',
+      newBlob: (bytes: number[], type: string, name: string) => new FakeBlob(bytes, type, name),
+    },
+    ContentService: { createTextOutput: (t: string) => ({ t, setMimeType() { return this; } }), MimeType: { TEXT: 1 } },
+    ScriptApp: { getService: () => ({ getUrl: () => '' }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(CODE, ctx);
+  sheet = makeSheet(vm.runInContext('LEAD_HEADERS', ctx));
+  const post = (o: object) => ctx.doPost({ parameter: { k: 'k' }, postData: { contents: JSON.stringify(o) } }).t as string;
+  const col = (h: string) => sheet.data[0].indexOf(h);
+  const rows = () => sheet.data.slice(1).map((r) => ({ id: r[col('Netlify ID')], type: r[col('Lead type')], details: String(r[col('Details')] ?? ''), phone: r[col('Phone')] }));
+  return { ctx, post, rows, mails, fetches, logs };
+}
+
+const callSid = () => 'CA' + hex(16);
+const REC_SID = 'RE' + hex(16);
+const CALLED_AT = '2026-12-12T19:15:00.000Z'; // 9:15 AM Hawaii time
+const missed = (sid: string) => ({ source: 'sales-line', event: 'phone_missed', call_sid: sid, from: fakeNumber(9), called_at: CALLED_AT, transcript: '', transcription_status: '', recording_sid: '', recording_duration: null });
+const voicemail = (sid: string, o: object = {}) => ({ source: 'sales-line', event: 'phone_voicemail', call_sid: sid, from: fakeNumber(9), called_at: CALLED_AT, transcript: 'Hi, this is a test about a kitchen.', transcription_status: 'completed', recording_sid: REC_SID, recording_duration: 14, ...o });
+const allText = (m: Mail) => `${m.subject}\n${m.body}\n${m.htmlBody || ''}`;
+const emailsTo = (ms: Mail[]) => ms.map((m) => m.to).sort().join(',');
+const ALL4 = TEAM.map((p) => p.email).sort().join(',');
+
+// ------------------------------------------------------------------ four teammates
+{
+  const t = setup();
+  const sid = callSid();
+  ok(t.post(missed(sid)) === 'ok', 'missed call: accepted');
+  ok(t.mails.length === 4 && emailsTo(t.mails) === ALL4, 'missed call: emails all four teammates (TEAM_1 to TEAM_4)');
+  t.mails.length = 0;
+  t.ctx.mailTeam_('Digest', 'body');
+  ok(emailsTo(t.mails) === ALL4, 'digest, summary and flood alerts (mailTeam_): reach all four');
+  t.mails.length = 0;
+  const r = t.ctx.claimLead(sid, '2', 'sig');
+  ok(r.ok && t.mails.length === 3 && !t.mails.some((m) => m.to === TEAM[1].email) && t.mails.every((m) => /Person 2 claimed it/.test(m.subject)),
+    'claim notice: the other three teammates are told');
+}
+{
+  const t = setup({ props: { TEAM_4_NAME: '', TEAM_4_EMAIL: '' } });
+  t.post(missed(callSid()));
+  ok(t.mails.length === 3 && !t.mails.some((m) => m.to === TEAM[3].email), 'unset TEAM_4: skipped, the other three still get it');
+}
+
+// ------------------------------------------------------------------ voicemail with audio
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  ok(t.post(voicemail(sid)) === 'ok', 'voicemail: accepted');
+  const row = t.rows().find((r) => r.id === sid)!;
+  ok(row.type === 'Voicemail' && t.rows().length === 1, 'voicemail: the missed call row becomes Voicemail (one row per call)');
+  ok(row.details.includes('Voicemail transcript: Hi, this is a test about a kitchen.') && row.details.includes(`Recording SID: ${REC_SID}`), 'voicemail Details: transcript and Recording SID');
+  ok(t.fetches.length === 1 && t.fetches[0].url === `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT}/Recordings/${REC_SID}.mp3`, 'audio: fetches the .mp3 for the Recording SID');
+  const o = t.fetches[0]?.opts || {};
+  ok(o.headers?.Authorization === 'Basic ' + Buffer.from(`${KEY_SID}:${KEY_SECRET}`).toString('base64') && o.muteHttpExceptions === true && o.followRedirects === false,
+    'audio: HTTP Basic Auth with TWILIO_KEY_SID and TWILIO_KEY_SECRET, muteHttpExceptions on');
+  ok(t.mails.length === 4 && emailsTo(t.mails) === ALL4, 'voicemail email: all four teammates');
+  ok(t.mails.every((m) => m.attachments?.length === 1 && m.attachments[0].getName() === 'voicemail-2026-12-12-0915.mp3' && m.attachments[0].getContentType() === 'audio/mpeg'),
+    'voicemail email: every copy has voicemail-2026-12-12-0915.mp3 (Hawaii time) attached');
+  ok(t.mails.every((m) => /Voicemail transcript: Hi, this is a test about a kitchen\./.test(m.body) && !m.body.includes('Audio could not be attached')), 'voicemail email: transcript, no fallback line');
+}
+
+// ------------------------------------------------------------------ no media links anywhere
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(voicemail(sid));
+  const text = t.mails.map(allText).join('\n') + t.rows().map((r) => r.details).join('\n');
+  ok(!/api\.twilio\.com|https?:\/\/[^\s"]*Recordings/i.test(text), 'no api.twilio.com or recording link in any email or Details cell');
+  ok(!t.logs.length, 'nothing written to console or Logger (no key, secret, media URL or transcript)');
+}
+
+// ------------------------------------------------------------------ fallback line
+const FALLBACK = 'Audio could not be attached. It is saved in Twilio under Voice, Recordings.';
+for (const [label, opts] of [
+  ['the fetch returns 404', { fetch: [{ code: 404 }] }],
+  ['the fetch returns 401', { fetch: [{ code: 401 }] }],
+  ['the fetch throws', { fetch: ['throw'] }],
+  ['TWILIO_KEY_SECRET is missing', { props: { TWILIO_KEY_SECRET: '' } }],
+  ['TWILIO_ACCOUNT_SID is missing', { props: { TWILIO_ACCOUNT_SID: '' } }],
+  ['the file is over 10 MB', { fetch: [{ code: 200, type: 'audio/mpeg', size: 10 * 1024 * 1024 + 1 }] }],
+  ['the reply is not audio', { fetch: [{ code: 200, type: 'application/json' }] }],
+] as const) {
+  const t = setup(opts as any);
+  t.post(voicemail(callSid()));
+  ok(t.mails.length === 4 && t.mails.every((m) => !m.attachments && m.body.includes(FALLBACK) && m.body.includes('Voicemail transcript: Hi, this is a test about a kitchen.')),
+    `fallback when ${label}: email still goes to all four with the transcript and the plain line, no attachment`);
+  ok(!t.logs.length, `fallback when ${label}: nothing logged`);
+}
+{
+  const t = setup({ fetch: [{ code: 302, headers: { Location: 'https://media.example.invalid/x.mp3' } }, { code: 200, type: 'audio/mpeg' }] });
+  t.post(voicemail(callSid()));
+  ok(t.fetches.length === 2 && !t.fetches[1].opts.headers && t.mails.every((m) => m.attachments?.length === 1), 'audio: one https redirect is followed without the key');
+}
+{
+  const t = setup({ fetch: [{ code: 302, headers: { Location: 'http://media.example.invalid/x.mp3' } }] });
+  t.post(voicemail(callSid()));
+  ok(t.fetches.length === 1 && t.mails.every((m) => m.body.includes(FALLBACK)), 'audio: a redirect to plain http is not followed (fallback line)');
+}
+{
+  const t = setup();
+  t.post(voicemail(callSid(), { recording_sid: '' }));
+  ok(t.fetches.length === 0 && t.mails.every((m) => m.body.includes(FALLBACK)), 'audio: no Recording SID, no fetch, fallback line');
+}
+
+// ------------------------------------------------------------------ silent hang ups
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  const res = t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: 2 }));
+  ok(res === 'duplicate' && t.rows()[0].type === 'Missed call' && t.rows()[0].details === '' && t.mails.length === 0 && t.fetches.length === 0,
+    'silent hang up (failed transcript, 2 s): row stays Missed call, no voicemail email, no audio fetch');
+}
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'completed', recording_duration: 1 }));
+  ok(t.rows()[0].type === 'Missed call' && t.mails.length === 0, 'silent hang up (empty transcript, 1 s): row stays Missed call, no email');
+}
+// Length from the event: no lookup.
+{
+  const t = setup();
+  t.post(voicemail(callSid(), { transcript: '', transcription_status: 'failed', recording_duration: 2 }));
+  ok(!t.fetches.some((f) => f.url.endsWith('.json')), 'length from the event: no length lookup');
+}
+// Length from the lead log's own lookup.
+{
+  const t = setup({ json: [{ code: 200, type: 'application/json', text: '{"sid":"x","duration":"2"}' }] });
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
+  const look = t.fetches.find((f) => f.url.endsWith('.json'));
+  ok(!!look && look.url === `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT}/Recordings/${REC_SID}.json`
+    && look.opts.headers?.Authorization === 'Basic ' + Buffer.from(`${KEY_SID}:${KEY_SECRET}`).toString('base64') && look.opts.muteHttpExceptions === true,
+    'length lookup: GET Recordings/{Sid}.json with the same Basic Auth key, muteHttpExceptions on');
+  ok(t.rows()[0].type === 'Missed call' && t.mails.length === 0 && !t.fetches.some((f) => f.url.endsWith('.mp3')),
+    'length lookup says 2 s and the transcript failed: stays Missed call, no email, no audio fetch');
+  ok(!t.logs.length, 'length lookup: nothing logged');
+}
+{
+  const t = setup({ json: [{ code: 200, type: 'application/json', text: '{"duration":"8"}' }] });
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
+  ok(t.rows()[0].type === 'Voicemail' && t.mails.length === 4 && t.mails.every((m) => /Voicemail transcript: unavailable/.test(m.body) && m.attachments?.length === 1),
+    'length lookup says 8 s and the transcript failed: Voicemail, "transcript unavailable", audio attached');
+}
+{
+  const t = setup();
+  t.post(voicemail(callSid(), { recording_duration: null }));
+  ok(!t.fetches.some((f) => f.url.endsWith('.json')) && t.mails.every((m) => m.attachments?.length === 1), 'usable transcript and no length: no lookup needed, audio attached');
+}
+// Lookup failure: keep the voicemail.
+for (const [label, opts] of [
+  ['the lookup returns 404', { json: [{ code: 404 }] }],
+  ['the lookup throws', { json: ['throw'] }],
+  ['the lookup returns bad JSON', { json: [{ code: 200, text: 'not json' }] }],
+  ['the length is not final ("-1")', { json: [{ code: 200, text: '{"duration":"-1"}' }] }],
+  ['the key properties are missing', { props: { TWILIO_KEY_SID: '' } }],
+] as const) {
+  const t = setup(opts as any);
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: null }));
+  const row = t.rows()[0];
+  ok(row.type === 'Voicemail' && row.details.includes('Voicemail transcript: unavailable') && row.details.includes(`Recording SID: ${REC_SID}`)
+    && t.mails.length === 4 && t.mails.every((m) => /^Voicemail: /.test(m.subject) && /Voicemail transcript: unavailable/.test(m.body) && m.body.includes(FALLBACK) && !m.attachments)
+    && !t.fetches.some((f) => f.url.endsWith('.mp3')) && !t.logs.length,
+    `lookup failure (${label}): still a Voicemail with "transcript unavailable" and the audio fallback line, to all four`);
+}
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: 2 }));
+  ok(t.rows().length === 1 && t.rows()[0].type === 'Missed call' && t.mails.length === 4 && t.mails.every((m) => /^Missed call: /.test(m.subject) && !m.attachments),
+    'silent hang up with no missed row yet: one Missed call row and the missed call email, nothing about a voicemail');
+}
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: '', transcription_status: 'failed', recording_duration: 3 }));
+  const row = t.rows()[0];
+  ok(row.type === 'Voicemail' && row.details.includes('Voicemail transcript: unavailable') && row.details.includes(`Recording SID: ${REC_SID}`), 'failed transcript, 3 s or longer: Voicemail, "transcript unavailable", SID kept');
+  ok(t.mails.length === 4 && t.mails.every((m) => /^Voicemail: /.test(m.subject) && /Voicemail transcript: unavailable/.test(m.body) && m.attachments?.length === 1),
+    'failed transcript, 3 s or longer: voicemail email with the audio attached, to all four');
+}
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(missed(sid));
+  t.mails.length = 0;
+  t.post(voicemail(sid, { transcript: 'Call me back.', recording_duration: 2 }));
+  ok(t.rows()[0].type === 'Voicemail' && t.mails.length === 4, 'short recording with a usable transcript: still a Voicemail');
+}
+{
+  const t = setup();
+  const sid = callSid();
+  t.post(voicemail(sid));
+  t.mails.length = 0;
+  ok(t.post(voicemail(sid)) === 'duplicate' && t.mails.length === 0, 'repeated voicemail event: duplicate, no second email');
+}
+
+console.log(fails ? `\n${fails} FAILED` : '\nAll passed');
+process.exit(fails ? 1 : 0);

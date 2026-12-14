@@ -1,3 +1,35 @@
-# REMOVE AT LAUNCH: blocks all crawlers while the site is being built
+# robots.txt for www.ecmhawaii.com: live since launch on 2026-12-13. Allows all crawlers, with
+# explicit groups for search engines and AI search and answer bots. A copy stays in
+# public/robots.launch.txt because check:launch reads it; keep the two files the same.
+
 User-agent: *
-Disallow: /
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+Sitemap: https://www.ecmhawaii.com/sitemap-index.xml
