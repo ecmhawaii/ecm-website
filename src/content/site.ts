@@ -15,10 +15,10 @@ import { copy } from '../lib/draft';
 // exists, set PHONE to it in the (808) 000-0000 format: every spot becomes a tel: link again.
 // check:launch fails while PHONE is empty or the placeholder.
 export const PHONE_PLACEHOLDER = 'Twilio number coming soon';
-// 2026-12-05: back to ECM's Google Business listing number (ECM's business line, CLAUDE.md rule 1)
-// until the sales line number is bought (twilio/README.md). check:launch blocks launch while PHONE is
-// this number. Call routing is tested by hand before launch (launch runbook step 1.8).
-const PHONE: string = '(808) 987-5782';
+// 2026-12-13 (launch): ECM's Twilio sales line, the public business line from launch. It rings the
+// four agents at once (twilio/README.md). check:launch blocks if PHONE is ever the Google listing
+// number again. Call routing is tested by hand before launch (launch runbook step 1.8).
+const PHONE: string = '(808) 289-9818';
 // PUBLIC EMAIL: empty = no email address anywhere on the site or in the JSON-LD.
 const EMAIL: string = '';
 

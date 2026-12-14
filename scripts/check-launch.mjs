@@ -34,8 +34,18 @@ if (phSlots.length) blockers.push(`Image slots still marked placeholder: ${phSlo
 
 // 2. noindex.
 if (SITE_NOINDEX) blockers.push('SITE_NOINDEX is true in site.config.mjs (noindex on every page)');
-const noindexPages = pages.filter((p) => /<meta name="robots" content="[^"]*noindex/.test(p.html) && !p.html.includes('class="draft-badge"') && p.path !== '/404');
+// Pages that are noindex on purpose and kept out of the sitemap (astro.config.mjs): the 404 page,
+// the thank you page after a form, and the printable checklists (2026-12-13). Any other noindex
+// page blocks, and so does one of these if it ever lands in the sitemap.
+const isIntentionalNoindex = (path) => path === '/404' || path === '/thank-you' || path.startsWith('/checklists/');
+const hasNoindex = (p) => /<meta name="robots" content="[^"]*noindex/.test(p.html);
+const noindexPages = pages.filter((p) => hasNoindex(p) && !p.html.includes('class="draft-badge"') && !isIntentionalNoindex(p.path));
 if (noindexPages.length && !SITE_NOINDEX) blockers.push(`noindex tag on non-draft pages: ${noindexPages.map((p) => p.path).join(', ')}`);
+if (existsSync(join(DIST, 'sitemap-0.xml'))) {
+  const mapped = readFileSync(join(DIST, 'sitemap-0.xml'), 'utf8');
+  const listedNoindex = pages.filter((p) => hasNoindex(p) && isIntentionalNoindex(p.path) && mapped.includes(`<loc>${SITE}${p.path}</loc>`));
+  if (listedNoindex.length) blockers.push(`noindex pages listed in the sitemap: ${listedNoindex.map((p) => p.path).join(', ')}`);
+}
 
 // 3. Blocked robots.txt.
 const robots = readFileSync('public/robots.txt', 'utf8');
