@@ -1,6 +1,10 @@
-# Netlify redirects (launch 2026-12-13, docs/launch-runbook.md section 6, Option A).
-# Host lines are left out on purpose: Netlify redirects the bare domain to www while
-# www.ecmhawaii.com is the primary domain. The netlify.app line comes after launch (step 7.7).
+https://ecmhawaii.netlify.app/* https://www.ecmhawaii.com/:splat 301!
+# Netlify redirects (docs/launch-runbook.md section 6, Option A).
+# Line 1 (step 7.7, added after launch): the Netlify subdomain sends visitors to the live domain,
+# path kept. Deploy previews use other hostnames (deploy-preview-N--ecmhawaii.netlify.app), so this
+# rule does not touch them.
+# Host lines for the bare domain are left out on purpose: Netlify redirects ecmhawaii.com to www
+# while www.ecmhawaii.com is the primary domain.
 
 # Old builder sitemap address to the new sitemap index.
 /sitemap.xml    /sitemap-index.xml    301
