@@ -46,8 +46,7 @@ const showChecklistThanks = shown(checklistThanks) && Object.keys(checklistMap).
       <p>{t.urgentLead} <Phone />.</p>
     </div>
   </section>
-</Base>
-
+  {/* Page script inside the layout so it renders inside <body>, not after </html>. */}
 <script>
   // Reads answers from the URL or sessionStorage. With no data, the default page stays as is.
   const root = document.querySelector<HTMLElement>('[data-thanks]');
@@ -88,3 +87,4 @@ const showChecklistThanks = shown(checklistThanks) && Object.keys(checklistMap).
     try { sessionStorage.removeItem('ecm-thank-you'); } catch {}
   }
 </script>
+</Base>

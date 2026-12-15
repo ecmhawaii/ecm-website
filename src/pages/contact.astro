@@ -72,8 +72,7 @@ const f = c.fields;
       </div>
     </div>
   </section>
-</Base>
-
+  {/* Page script inside the layout so it renders inside <body>, not after </html>. */}
 <script>
   // Puts the visitor's subject into the notification email subject (JS off keeps the default),
   // and tells the thank you page to show the message version of its text.
@@ -85,3 +84,4 @@ const f = c.fields;
     try { sessionStorage.setItem('ecm-thank-you', JSON.stringify({ form: 'contact' })); } catch {}
   });
 </script>
+</Base>
