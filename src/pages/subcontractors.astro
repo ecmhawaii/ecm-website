@@ -69,8 +69,7 @@ const f = s.fields;
       </form>
     </div>
   </section>
-</Base>
-
+  {/* Page script inside the layout so it renders inside <body>, not after </html>. */}
 <script>
   // Sets the email subject from the answers (JS off keeps the default), and lets the
   // thank you page show the subcontractor version of its message.
@@ -84,3 +83,4 @@ const f = s.fields;
     form.action = '/thank-you?form=subcontractor';
   });
 </script>
+</Base>

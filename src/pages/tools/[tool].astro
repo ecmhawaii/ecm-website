@@ -62,8 +62,7 @@ const params = Object.fromEntries(r.questions.filter((q) => q.param).map((q) => 
       </section>
     </div>
   </section>
-</Base>
-
+  {/* Page script inside the layout so it renders inside <body>, not after </html>. */}
 <script>
   import { count } from '../../scripts/funnel';
   // Everything here runs in the browser. Answers are never sent anywhere.
@@ -118,3 +117,4 @@ const params = Object.fromEntries(r.questions.filter((q) => q.param).map((q) => 
     });
   }
 </script>
+</Base>

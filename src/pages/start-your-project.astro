@@ -148,8 +148,7 @@ const total = 6;
   </section>
   {/* Reviews slot: hidden until real reviews are enabled in site.ts (slots.reviews). */}
   <Reviews />
-</Base>
-
+  {/* Page script inside the layout so it renders inside <body>, not after </html>. */}
 <script>
   import { count } from '../scripts/funnel';
   // Progressive enhancement. Without JS every step shows as one plain form that submits normally.
@@ -286,3 +285,4 @@ const total = 6;
     show(0, false);
   }
 </script>
+</Base>
