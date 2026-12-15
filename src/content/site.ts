@@ -573,8 +573,9 @@ export const projects = {
       place: 'Big Island',
       summary: 'New single family homes built on the Big Island.',
       cover: 'hawaii-island-new-home-exterior-2',
-      // The home hero is exterior-2, so the home page card shows another exterior (2026-11-27).
-      homeCover: 'hawaii-island-new-home-exterior-1-edit',
+      // The home hero is exterior-1-edit (blue sky, 2026-12-14), so the home page card shows
+      // exterior-2-edit and the home page never shows the same photo twice.
+      homeCover: 'hawaii-island-new-home-exterior-2-edit',
       gallery: [
         { image: 'hawaii-island-new-home-exterior-1', caption: 'New home' },
         { image: 'hawaii-island-new-home-exterior-3', caption: 'New home' },
