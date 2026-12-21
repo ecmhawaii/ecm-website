@@ -16,6 +16,13 @@ What it does:
   - Every Monday at 07:00: a weekly summary, including the website's step counts.
 - **Flood cap.** If more leads arrive in an hour than "Max claim emails per hour" (default 10), the extra rows are still added but their claim emails stop. Both people get one alert, at most once an hour: "Unusual number of leads in the last hour, check the lead log". Each lead counts once, however many people it emails. Leads held back this way get the normal nudge later, once the hour's count drops, and the nudges count toward the cap too.
 
+- **AI triage (off until a key is set).** Each new form lead's message goes to the Claude API (Haiku 5.5), which fills in **Lead quality** (Spam or vendor, Cold, Warm, Hot) and a one line **Reason**.
+  - Spam or vendor gets no claim email, nudge or text. It stays New and is listed in the daily digest until a person confirms. Triage never changes Status.
+  - Right label: set Status to Lost. Wrong label: change Lead quality, and the lead gets its nudge and touches like any other.
+  - If the API fails, times out or gives anything but one of the four labels, Lead quality stays blank and the alerts go out.
+  - Missed calls and voicemails are not labeled.
+- **Text alerts (off until Twilio is set up).** New form leads that are not Spam or vendor are texted to everyone with a `TEAM_n_PHONE`: name, project type, island and the Tracker link. The "Text alerts" setting decides whether texts wait for the nudge window.
+
 Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8, web app settings).
 
 ## Setup (account owner, about 20 minutes)
@@ -38,6 +45,10 @@ Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8
    | `TEAM_4_NAME`, `TEAM_4_EMAIL` | Optional. Fourth person's name and email (Jesse, from 2026-12-12). Leave both out to skip |
    | `TWILIO_ACCOUNT_SID` | Optional. The Twilio account SID (starts with AC), for voicemail audio |
    | `TWILIO_KEY_SID`, `TWILIO_KEY_SECRET` | Optional. A Twilio Restricted API key (SID starts with SK) that can only read recordings; see "Update of 2026-12-12" below. Without these three, voicemail emails still go out, with a line saying the audio could not be attached |
+   | `ANTHROPIC_API_KEY` | Optional. Turns on AI triage. See "Update of 2026-12-21" |
+   | `TWILIO_SMS_KEY_SID`, `TWILIO_SMS_KEY_SECRET` | Optional, for text alerts. A second Twilio Restricted API key that can only send messages |
+   | `TWILIO_MESSAGING_SERVICE_SID` | Optional, for text alerts. The Messaging Service (starts with MG) tied to the approved A2P 10DLC campaign |
+   | `TEAM_1_PHONE` to `TEAM_4_PHONE` | Optional. Who gets text alerts, as +1 and ten digits. Leave out anyone who should not be texted |
    | `SITE_URL` | The live site origin, for example the production address in `site.config.mjs` |
    | `FUNNEL_REPORT_TOKEN` | The same value Ellard sets as `FUNNEL_REPORT_TOKEN` in Netlify |
    | `WEB_APP_URL` | Optional. The web app URL from step 5, if Claim links ever point to the wrong deployment |
@@ -136,6 +147,8 @@ Between steps 1 and 3 the script answers `forbidden`, the relay answers 502, and
 - Owner, Claimed at, Minutes to claim
 - Status (starts at New), Touches, Last touch, Next touch
 
+- Lead quality and Reason (AI triage; anyone can correct Lead quality from its dropdown)
+
 People fill:
 - **Status** (New, Contacted, Site visit booked, Proposal sent, Won, Lost, Nurture)
 - **Log touch** (tick it, and the script unticks it)
@@ -162,7 +175,8 @@ Changing a row's Status starts that status's cadence. The weekly summary counts 
 | Nudge window start (hour, HST) | 7 | Nudges start, and the digest's window ends, at this hour |
 | Nudge window end (hour, HST) | 19 | Nudges stop, and the next digest's window starts, at this hour |
 | Response days | Mon to Sat | Days nudges and digests run. Write a range ("Mon to Sat"), a list ("Mon, Wed, Fri") or both ("Mon to Fri, Sun"). Blank or unreadable means Mon to Sat |
-| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour |
+| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. Leads past it are not texted either |
+| Text alerts | Nudge window | `Nudge window`: texts go out on response days inside the window, and a lead that came in outside it is texted when the window opens if still unclaimed. `Any time`: texts go out as leads arrive |
 
 No secrets go on this tab. Running `setupSheet` again adds any missing setting with its default and leaves the others alone. That's the way to add the two new rows to a sheet made before 2026-11-26. It also adds any missing Leads column (such as Form version) at the end of an older Leads tab; the script finds columns by header name, so the position does not matter.
 
@@ -210,6 +224,34 @@ What changed in this update:
 
 Permission names, from Twilio's "Restricted API Keys Permissions: Voice" list (read 2026-12-13): `/twilio/voice/recordings/read` is `GET /2010-04-01/Accounts/{AccountSid}/Recordings/{Sid}`. That covers the length lookup (`Recordings/{Sid}.json`). Twilio's Recording page says media URLs need HTTP Basic Auth with "an API key SID as the username and its API key secret as the password". Not confirmed: Twilio's list does not name the media file (`.mp3`) separately, so step 4 is the check that the read permission covers the download.
 
+**Update of 2026-12-21 (AI triage and text alerts).** The code is safe to paste first: triage and texts each stay off until their Script Properties exist.
+
+Before turning triage on: Jesse's OK to send lead messages to the Claude API, and the privacy policy updated to name it.
+
+1. Paste the new code and redeploy (steps above).
+2. Run `setupSheet` once. It adds **Lead quality** and **Reason** at the end of the Leads tab (columns AA and AB on a sheet with the standard 26 columns) and a **Text alerts** row in Settings. Nothing moves.
+3. Tracker tab: make a copy of the tab first. In its QUERY, change `Leads!A2:Z` to `Leads!A2:AB` and add `AA, AB` at the **end** of the select list, so the sort dropdown and status colors keep their columns. Add the two headers. Check first that Lead quality and Reason really are AA and AB.
+4. Triage: in the Anthropic Console account that ECM pays for, set a monthly spend limit, then create an API key for this script only. Put it in Script Properties as `ANTHROPIC_API_KEY`. Never on the sheet, in git, in a chat or in an email.
+5. Run `testTriage` from the editor. A popup on the sheet shows the label for three made up messages. It adds no rows and sends nothing. "failed, HTTP 401" means the key is wrong.
+6. Texts, once the 10DLC campaign is approved: create a Restricted API key that can only create messages, then add the two `TWILIO_SMS_KEY` properties, `TWILIO_MESSAGING_SERVICE_SID` and a `TEAM_n_PHONE` for each person. The voicemail key stays as it is.
+7. Send the three test leads below through the script (`<...>` as in Setup step 7), then delete the rows:
+
+   ```bash
+   URL="<web app URL>?k=<WEBHOOK_KEY>"; T=$(date +%s); NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+   send() { curl -L -X POST "$URL" -H "Content-Type: application/json" -d "$1"; echo; }
+   send '{"id":"testvendor'$T'","form_name":"contact","created_at":"'$NOW'","data":{"name":"Test Vendor","email":"test@example.org","message-subject":"Certified payroll","message":"We file certified payroll for contractors. Book a free demo this week.","source-page":"/contact"}}'
+   send '{"id":"testvague'$T'","form_name":"contact","created_at":"'$NOW'","data":{"name":"Test Vague","email":"test@example.org","message-subject":"Question","message":"Thinking about maybe redoing something at my house someday. What do you do?","source-page":"/contact"}}'
+   send '{"id":"testdetail'$T'","form_name":"estimate","created_at":"'$NOW'","data":{"name":"Test Detail","phone":"0000000000","email":"test@example.org","project-type":"ADU","island":"Oahu","timeline":"1 to 3 months","budget":"$250k to $500k","plans":"Yes","notes":"800 sq ft two bedroom ADU behind our home, plans approved, need a builder.","source-page":"/start-your-project"}}'
+   ```
+
+   Check: the vendor row says Spam or vendor and sent nothing. The other two are labeled, emailed the team and texted each phone (with "Nudge window", only inside the window). The Tracker shows both new columns, and its sort dropdown and colors still work.
+
+How it behaves:
+- **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked. A name or street address typed into the message itself is not masked.
+- **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A trick message can at worst get itself the wrong label.
+- **Slow API.** The website relay gives up after 10 seconds. If an answer takes over 5 seconds, triage pauses for 30 minutes and leads go out unlabeled. If a run is cut off while waiting, the 5 minute trigger sends the alerts.
+- **A text that fails** is not retried or reported. The claim email is still the main alert. Twilio's message log shows why a text was blocked.
+
 ## If lead log emails go to spam
 
 The claim, nudge, digest and summary emails are sent by Google from the script owner's ecmhawaii.com address. Email for ecmhawaii.com is forwarded by Hostinger, and that forwarding can make Gmail distrust those messages. If they land in spam, each person adds a Gmail filter once:
@@ -226,4 +268,5 @@ This changes nothing in the email settings for ecmhawaii.com. It only tells each
 - The Twilio key SID and secret are used only in the voicemail download's Authorization header. Keys, media URLs and transcripts are never logged, and no email or cell holds a Twilio media link.
 - Form text that starts with `=`, `+`, `-` or `@` is stored as plain text, so it can't run as a formula.
 - Claim links are signed per lead and per person (HMAC with `CLAIM_SECRET`). Changing `CLAIM_SECRET` breaks all old links.
+- The Claude API key and the Twilio message key are used only in request headers. Leads sent to the API leave out the name, phone and email fields.
 - Not checked: Apps Script quotas (emails per day, trigger runtime) for the owner's account type.
