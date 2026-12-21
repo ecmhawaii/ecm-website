@@ -31,7 +31,8 @@
  *    text, and is listed in the daily digest for a person to confirm. Status is never changed.
  *    Fails open: any error leaves Lead quality blank and the alerts go out. Off without a key.
  *  - Text alerts (2026-12-21): new form leads that are not "Spam or vendor" are texted to everyone
- *    with a TEAM_n_PHONE. Settings, "Text alerts": Nudge window or Any time. Off until set up.
+ *    with a TEAM_n_PHONE as they come in, any hour, any day. The nudge window, response days and
+ *    flood cap apply to emails only, never to texts. Off until set up.
  *
  * Script Properties (Project Settings > Script Properties). Never in code:
  *   WEBHOOK_KEY          long random string; LEAD_LOG_URL in Netlify's env vars ends with ?k=<it>
@@ -102,7 +103,6 @@ var SETTINGS_ROWS = [
   ['Nudge window end (hour, HST)', 19],
   ['Response days', 'Mon to Sat'],
   ['Max claim emails per hour', 10],
-  ['Text alerts', 'Nudge window'], // or 'Any time'
   ['Secrets', 'Kept in Script Properties, never on this sheet.'],
   ['Time zone', TZ],
 ];
@@ -194,6 +194,7 @@ function doPost(e) {
   if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return text_('bad request');
 
   var lead;
+  var tracked = false; // true once the 5 minute trigger can finish this lead's alerts for us
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -212,14 +213,14 @@ function doPost(e) {
     sh.getRange(r, 1, 1, width).setValues([row]);
     sh.getRange(r, c['Log touch']).insertCheckboxes();
     sh.getRange(r, c['Status']).setDataValidation(statusRule_());
-    PropertiesService.getDocumentProperties().setProperty('pending_' + id, '1');
+    try { PropertiesService.getDocumentProperties().setProperty('pending_' + id, '1'); tracked = true; } catch (err) { tracked = false; }
   } finally {
     lock.releaseLock();
   }
   // The row is saved. Whatever triage does from here, the alerts still go out.
   var spam = false;
   try { spam = triage_(id, lead.cells); } catch (err) { spam = false; }
-  if (takePending_(id) && !spam) alertLead_(id, lead.cells);
+  if ((!tracked || takePending_(id)) && !spam) alertLead_(id, lead.cells);
   return text_('ok');
 }
 
@@ -567,13 +568,16 @@ function takePending_(id) {
   }
 }
 
-/** Claim emails, then texts. `cells` is header name -> value. */
+/**
+ * Claim emails, then texts. `cells` is header name -> value. Texts go out at any hour, and also
+ * when the flood cap holds the emails or an email fails.
+ */
 function alertLead_(id, cells) {
-  if (!sendClaimEmails_(id, firstName_(cells['Name']), cells['Project type'], cells['Lead type'], cells['Island'], 'New lead')) return;
-  if (!smsConfig_()) return;
-  var s = settings_();
-  if (s.textAnyTime || inWindow_(s, new Date())) sendTexts_(cells);
-  else PropertiesService.getDocumentProperties().setProperty('text_' + id, '1'); // sent when the window opens
+  try {
+    sendClaimEmails_(id, firstName_(cells['Name']), cells['Project type'], cells['Lead type'], cells['Island'], 'New lead');
+  } finally {
+    sendTexts_(cells);
+  }
 }
 
 /** Leads whose alerts never went out because doPost was cut off while waiting on the API. */
@@ -602,10 +606,10 @@ function smsConfig_() {
 
 /** Texts name, project type, island and the Tracker link. A failure is ignored: the email went out. */
 function sendTexts_(cells) {
-  var cfg = smsConfig_();
-  if (!cfg) return;
-  var who = [cells['Name'], cells['Project type'], cells['Island']].map(smsClean_).filter(String).join(', ');
   try {
+    var cfg = smsConfig_();
+    if (!cfg) return;
+    var who = [cells['Name'], cells['Project type'], cells['Island']].map(smsClean_).filter(String).join(', ');
     var body = 'ECM new lead: ' + (who || 'no name given') + '\n' + trackerUrl_();
     UrlFetchApp.fetchAll(cfg.phones.map(function (to) {
       return {
@@ -920,10 +924,6 @@ function nudgeUnclaimed() {
     var received = v[c['Received (HST)'] - 1];
     if (!id || v[c['Status'] - 1] !== 'New' || v[c['Owner'] - 1] || !(received instanceof Date) || received.getTime() > cutoff) continue;
     if (isSpamNew_(v, c)) continue;
-    if (docProps.getProperty('text_' + id)) { // came in outside the window and still unclaimed
-      docProps.deleteProperty('text_' + id);
-      sendTexts_(rowCells_(v, c));
-    }
     if (docProps.getProperty('nudged_' + id)) continue;
     // Marked only when the emails went out (the flood cap can hold them back; the next run retries).
     if (sendClaimEmails_(id, firstName_(v[c['Name'] - 1]), v[c['Project type'] - 1], v[c['Lead type'] - 1], v[c['Island'] - 1], 'Still unclaimed')) {
@@ -1120,7 +1120,6 @@ function settings_() {
     end: num('Nudge window end (hour, HST)', 19),
     days: parseDays_(raw('Response days')),
     maxPerHour: num('Max claim emails per hour', 10),
-    textAnyTime: /^\s*any\s*time\s*$/i.test(String(raw('Text alerts'))),
   };
 }
 

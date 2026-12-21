@@ -21,7 +21,7 @@ What it does:
   - Right label: set Status to Lost. Wrong label: change Lead quality, and the lead gets its nudge and touches like any other.
   - If the API fails, times out or gives anything but one of the four labels, Lead quality stays blank and the alerts go out.
   - Missed calls and voicemails are not labeled.
-- **Text alerts (off until Twilio is set up).** New form leads that are not Spam or vendor are texted to everyone with a `TEAM_n_PHONE`: name, project type, island and the Tracker link. The "Text alerts" setting decides whether texts wait for the nudge window.
+- **Text alerts (off until Twilio is set up).** New form leads that are not Spam or vendor are texted to everyone with a `TEAM_n_PHONE`: name, project type, island and the Tracker link. They go out the moment a lead comes in, any hour, any day. The nudge window, response days and flood cap apply to emails only.
 
 Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8, web app settings).
 
@@ -175,8 +175,7 @@ Changing a row's Status starts that status's cadence. The weekly summary counts 
 | Nudge window start (hour, HST) | 7 | Nudges start, and the digest's window ends, at this hour |
 | Nudge window end (hour, HST) | 19 | Nudges stop, and the next digest's window starts, at this hour |
 | Response days | Mon to Sat | Days nudges and digests run. Write a range ("Mon to Sat"), a list ("Mon, Wed, Fri") or both ("Mon to Fri, Sun"). Blank or unreadable means Mon to Sat |
-| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. Leads past it are not texted either |
-| Text alerts | Nudge window | `Nudge window`: texts go out on response days inside the window, and a lead that came in outside it is texted when the window opens if still unclaimed. `Any time`: texts go out as leads arrive |
+| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. It holds emails only, never texts |
 
 No secrets go on this tab. Running `setupSheet` again adds any missing setting with its default and leaves the others alone. That's the way to add the two new rows to a sheet made before 2026-11-26. It also adds any missing Leads column (such as Form version) at the end of an older Leads tab; the script finds columns by header name, so the position does not matter.
 
@@ -229,7 +228,7 @@ Permission names, from Twilio's "Restricted API Keys Permissions: Voice" list (r
 Before turning triage on: Jesse's OK to send lead messages to the Claude API, and the privacy policy updated to name it.
 
 1. Paste the new code and redeploy (steps above).
-2. Run `setupSheet` once. It adds **Lead quality** and **Reason** at the end of the Leads tab (columns AA and AB on a sheet with the standard 26 columns) and a **Text alerts** row in Settings. Nothing moves.
+2. Run `setupSheet` once. It adds **Lead quality** and **Reason** at the end of the Leads tab (columns AA and AB on a sheet with the standard 26 columns). Nothing moves.
 3. Tracker tab: make a copy of the tab first. In its QUERY, change `Leads!A2:Z` to `Leads!A2:AB` and add `AA, AB` at the **end** of the select list, so the sort dropdown and status colors keep their columns. Add the two headers. Check first that Lead quality and Reason really are AA and AB.
 4. Triage: in the Anthropic Console account that ECM pays for, set a monthly spend limit, then create an API key for this script only. Put it in Script Properties as `ANTHROPIC_API_KEY`. Never on the sheet, in git, in a chat or in an email.
 5. Run `testTriage` from the editor. A popup on the sheet shows the label for three made up messages. It adds no rows and sends nothing. "failed, HTTP 401" means the key is wrong.
@@ -244,7 +243,7 @@ Before turning triage on: Jesse's OK to send lead messages to the Claude API, an
    send '{"id":"testdetail'$T'","form_name":"estimate","created_at":"'$NOW'","data":{"name":"Test Detail","phone":"0000000000","email":"test@example.org","project-type":"ADU","island":"Oahu","timeline":"1 to 3 months","budget":"$250k to $500k","plans":"Yes","notes":"800 sq ft two bedroom ADU behind our home, plans approved, need a builder.","source-page":"/start-your-project"}}'
    ```
 
-   Check: the vendor row says Spam or vendor and sent nothing. The other two are labeled, emailed the team and texted each phone (with "Nudge window", only inside the window). The Tracker shows both new columns, and its sort dropdown and colors still work.
+   Check: the vendor row says Spam or vendor and sent nothing. The other two are labeled, emailed the team and texted each phone (texts only once 10DLC is approved and set up). The Tracker shows both new columns, and its sort dropdown and colors still work.
 
 How it behaves:
 - **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked. A name or street address typed into the message itself is not masked.
