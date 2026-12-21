@@ -213,7 +213,7 @@ function doPost(e) {
     sh.getRange(r, 1, 1, width).setValues([row]);
     sh.getRange(r, c['Log touch']).insertCheckboxes();
     sh.getRange(r, c['Status']).setDataValidation(statusRule_());
-    try { PropertiesService.getDocumentProperties().setProperty('pending_' + id, '1'); tracked = true; } catch (err) { tracked = false; }
+    try { PropertiesService.getDocumentProperties().setProperty('pending_' + id, String(Date.now())); tracked = true; } catch (err) { tracked = false; }
   } finally {
     lock.releaseLock();
   }
@@ -494,7 +494,7 @@ function classify_(cells, apiKey) {
       muteHttpExceptions: true,
       payload: JSON.stringify({
         model: TRIAGE_MODEL,
-        max_tokens: 1024,
+        max_tokens: 300, // a label and one sentence; keeps a message from coaxing out a long, slow answer
         system: TRIAGE_PROMPT,
         messages: [{ role: 'user', content: JSON.stringify(lead) }],
         output_config: { format: { type: 'json_schema', schema: {
@@ -519,18 +519,19 @@ function parseTriage_(text) {
     var out = JSON.parse(block.text);
     if (typeof out.label !== 'string' || QUALITIES.indexOf(out.label) === -1) return { error: 'unexpected answer' };
     var reason = maskContact_(typeof out.reason === 'string' ? out.reason : '')
-      .replace(/(https?:\/\/|www\.)\S+/gi, '[link]').replace(/\s+/g, ' ').trim().slice(0, 160);
+      .replace(/https?:\/\/\S+|(?:[\w-]+\.)+[a-z]{2,}\b(?:\/\S*)?/gi, '[link]').replace(/\s+/g, ' ').trim().slice(0, 160);
     return { label: out.label, reason: reason };
   } catch (err) {
     return { error: 'unexpected answer' };
   }
 }
 
-/** Pure: masks email addresses and phone numbers (ten digits, with or without a leading 1). */
+/** Pure: masks email addresses and phone numbers (ten digits, or seven as in 555-0100). */
 function maskContact_(s) {
   return String(s == null ? '' : s)
     .replace(/[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+/g, '[email]')
-    .replace(/(?<!\d)(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)/g, '[phone]');
+    .replace(/(?<!\d)(?:\+?1[\s./-]*)?\(?\d{3}\)?[\s./-]*\d{3}[\s./-]*\d{4}(?!\d)/g, '[phone]')
+    .replace(/(?<!\d)\d{3}[.-]\d{4}(?!\d)/g, '[phone]');
 }
 
 /**
@@ -548,6 +549,10 @@ function testTriage() {
     var t = classify_(x[1], key);
     return x[0] + ': ' + (t.label ? t.label + ' (' + t.reason + ')' : 'failed, ' + t.error);
   });
+  var p = props_();
+  var set = TEAM.filter(function (n) { return p['TEAM_' + n + '_PHONE']; }).length;
+  var sms = smsConfig_();
+  out.push('Text alerts: ' + (sms ? 'on, ' + sms.phones.length + ' of ' + set + ' phone numbers valid' : 'off'));
   SpreadsheetApp.getActive().toast(out.join('\n'), 'AI triage test', 60);
   return out;
 }
@@ -580,19 +585,25 @@ function alertLead_(id, cells) {
   }
 }
 
-/** Leads whose alerts never went out because doPost was cut off while waiting on the API. */
+/**
+ * Leads whose alerts never went out because doPost was cut off while waiting on the API. Age counts
+ * from when the row was logged, not when the form was sent. Returns {id: true} for each one sent.
+ */
 function sendPendingAlerts_(values, c) {
-  var dp = PropertiesService.getDocumentProperties();
-  var now = Date.now();
-  for (var i = values.length - 1; i >= 1; i--) {
+  var all = PropertiesService.getDocumentProperties().getProperties();
+  var due = {}, sent = {};
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('pending_') === 0 && Date.now() - Number(all[k]) >= PENDING_AFTER_MS) due[k.slice(8)] = true;
+  });
+  if (!Object.keys(due).length) return sent;
+  for (var i = 1; i < values.length; i++) {
     var v = values[i];
     var id = String(v[c['Netlify ID'] - 1]);
-    var received = v[c['Received (HST)'] - 1];
-    if (!id || !(received instanceof Date)) continue;
-    var age = now - received.getTime();
-    if (age < PENDING_AFTER_MS || age > 86400000 || !dp.getProperty('pending_' + id)) continue;
-    if (takePending_(id) && !isSpamNew_(v, c)) alertLead_(id, rowCells_(v, c));
+    if (!due[id] || !takePending_(id) || isSpamNew_(v, c)) continue;
+    sent[id] = true;
+    alertLead_(id, rowCells_(v, c));
   }
+  return sent;
 }
 
 /** Twilio settings for text alerts, or null when anything is missing or malformed (texts off). */
@@ -914,7 +925,7 @@ function nudgeUnclaimed() {
   var sh = sheet_(SHEETS.leads);
   var c = cols_(sh);
   var values = leadValues_(sh, c);
-  sendPendingAlerts_(values, c); // any day, any hour, like the claim emails
+  var justSent = sendPendingAlerts_(values, c); // any day, any hour, like the claim emails
   if (!inWindow_(settings, new Date())) return;
   var docProps = PropertiesService.getDocumentProperties();
   var cutoff = Date.now() - settings.after * 60000;
@@ -923,7 +934,7 @@ function nudgeUnclaimed() {
     var id = String(v[c['Netlify ID'] - 1]);
     var received = v[c['Received (HST)'] - 1];
     if (!id || v[c['Status'] - 1] !== 'New' || v[c['Owner'] - 1] || !(received instanceof Date) || received.getTime() > cutoff) continue;
-    if (isSpamNew_(v, c)) continue;
+    if (isSpamNew_(v, c) || justSent[id]) continue;
     if (docProps.getProperty('nudged_' + id)) continue;
     // Marked only when the emails went out (the flood cap can hold them back; the next run retries).
     if (sendClaimEmails_(id, firstName_(v[c['Name'] - 1]), v[c['Project type'] - 1], v[c['Lead type'] - 1], v[c['Island'] - 1], 'Still unclaimed')) {
@@ -979,7 +990,7 @@ function dailyDigest() {
     body.push('  Right? Set Status to Lost. Wrong? Change Lead quality on the Leads tab and it is treated as a normal lead.');
   }
   body.push('', SpreadsheetApp.getActive().getUrl());
-  mailTeam_('Lead log, ' + today + ': ' + overnight.length + ' overnight, ' + overdue.length + ' overdue', body.join('\n'));
+  mailTeam_('Lead log, ' + today + ': ' + overnight.length + ' overnight, ' + overdue.length + ' overdue' + (spam.length ? ', ' + spam.length + ' to confirm' : ''), body.join('\n'));
 }
 
 /** Monday 07:00: last 7 and 30 days. */

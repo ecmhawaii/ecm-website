@@ -62,7 +62,7 @@ Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8
    2. Set Execute as to **Me** (the owner) and Who has access to **Anyone**.
    3. Click Deploy and copy the web app URL (it ends in `/exec`).
 6. **Add the triggers.** Run `setupTriggers` once. This adds:
-   - `nudgeUnclaimed`: every 5 minutes (it does nothing outside response days and 7:00 to 19:00)
+   - `nudgeUnclaimed`: every 5 minutes (nudges only on response days, 7:00 to 19:00; at any hour it also sends new lead alerts that were cut off)
    - `dailyDigest`: daily, 07:00 Hawaii time (it does nothing outside response days)
    - `weeklySummary`: Mondays, 07:00 Hawaii time
 
@@ -231,7 +231,7 @@ Before turning triage on: Jesse's OK to send lead messages to the Claude API, an
 2. Run `setupSheet` once. It adds **Lead quality** and **Reason** at the end of the Leads tab (columns AA and AB on a sheet with the standard 26 columns). Nothing moves.
 3. Tracker tab: make a copy of the tab first. In its QUERY, change `Leads!A2:Z` to `Leads!A2:AB` and add `AA, AB` at the **end** of the select list, so the sort dropdown and status colors keep their columns. Add the two headers. Check first that Lead quality and Reason really are AA and AB.
 4. Triage: in the Anthropic Console account that ECM pays for, set a monthly spend limit, then create an API key for this script only. Put it in Script Properties as `ANTHROPIC_API_KEY`. Never on the sheet, in git, in a chat or in an email.
-5. Run `testTriage` from the editor. A popup on the sheet shows the label for three made up messages. It adds no rows and sends nothing. "failed, HTTP 401" means the key is wrong.
+5. Run `testTriage` from the editor. A popup on the sheet shows the label for three made up messages, and how many alert phone numbers are valid. It adds no rows and sends nothing. "failed, HTTP 401" means the key is wrong.
 6. Texts, once the 10DLC campaign is approved: create a Restricted API key that can only create messages, then add the two `TWILIO_SMS_KEY` properties, `TWILIO_MESSAGING_SERVICE_SID` and a `TEAM_n_PHONE` for each person. The voicemail key stays as it is.
 7. Send the three test leads below through the script (`<...>` as in Setup step 7), then delete the rows:
 
@@ -246,8 +246,8 @@ Before turning triage on: Jesse's OK to send lead messages to the Claude API, an
    Check: the vendor row says Spam or vendor and sent nothing. The other two are labeled, emailed the team and texted each phone (texts only once 10DLC is approved and set up). The Tracker shows both new columns, and its sort dropdown and colors still work.
 
 How it behaves:
-- **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked. A name or street address typed into the message itself is not masked.
-- **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A trick message can at worst get itself the wrong label.
+- **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked in the usual formats. A name or street address typed into the message itself is not masked.
+- **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A message can't run anything or invent a label, but it can talk the AI into the wrong one of the four. A real customer who sounds like a vendor gets no alert and shows up only in the next digest, so check "to confirm" leads every day.
 - **Slow API.** The website relay gives up after 10 seconds. If an answer takes over 5 seconds, triage pauses for 30 minutes and leads go out unlabeled. If a run is cut off while waiting, the 5 minute trigger sends the alerts.
 - **A text that fails** is not retried or reported. The claim email is still the main alert. Twilio's message log shows why a text was blocked.
 
