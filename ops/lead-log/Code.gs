@@ -217,6 +217,7 @@ function doPost(e) {
     sh.getRange(r, 1, 1, width).setValues([row]);
     sh.getRange(r, c['Log touch']).insertCheckboxes();
     sh.getRange(r, c['Status']).setDataValidation(statusRule_());
+    SpreadsheetApp.flush(); // saved before the lock opens, or a lead waiting on it could take the same row
     try { PropertiesService.getDocumentProperties().setProperty('pending_' + id, String(Date.now())); tracked = true; } catch (err) { tracked = false; }
   } finally {
     lock.releaseLock();
@@ -298,6 +299,7 @@ function phoneEvent_(payload) {
       sh.getRange(r, c['Log touch']).insertCheckboxes();
       sh.getRange(r, c['Status']).setDataValidation(statusRule_());
     }
+    SpreadsheetApp.flush(); // as in doPost
   } finally {
     lock.releaseLock();
   }

@@ -250,7 +250,7 @@ How it behaves:
 - **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked in the usual formats. A name or street address typed into the message itself is not masked.
 - **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A message can't run anything or invent a label, but it can talk the AI into the wrong one of the four. A customer who writes through the contact form and sounds like a vendor gets no alert and shows up only in the next digest, so check "to confirm" leads every day.
 - **Slow API.** The website relay gives up after 10 seconds. If an answer takes over 5 seconds, triage pauses for 30 minutes and leads go out unlabeled. If a run is cut off while waiting, the 5 minute trigger sends the alerts.
-- **A text that fails** is not retried or reported. The claim email is still the main alert. Twilio's message log shows why a text was blocked.
+- **A single lead's text that fails** is not retried or reported. (The "more leads are waiting" text is retried every 5 minutes.) The claim email is still the main alert. Twilio's message log shows why a text was blocked.
 
 ## If lead log emails go to spam
 

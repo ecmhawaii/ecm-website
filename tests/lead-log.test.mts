@@ -71,6 +71,7 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   const mails: Mail[] = [];
   const fetches: FetchCall[] = [];
   const logs: string[] = [];
+  const order: string[] = []; // when rows are saved against when the lock opens
   const texts: any[] = []; // accepted by Twilio
   const twilioReplies: (number | 'throw')[] = [];
   const aiReplies = (opts.ai || []).slice();
@@ -95,8 +96,9 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
       getScriptProperties: () => ({ getProperties: () => ({ ...props }) }),
       getDocumentProperties: () => ({ getProperty: (k: string) => docProps[k] ?? null, setProperty: (k: string, v: string) => { docProps[k] = v; }, getProperties: () => ({ ...docProps }), deleteProperty: (k: string) => { delete docProps[k]; } }),
     },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() { order.push('release'); } }) },
     SpreadsheetApp: {
+      flush: () => { order.push(`flush ${sheet.data.length - 1}`); },
       newDataValidation: () => { const b: any = { requireValueInList: () => b, setAllowInvalid: () => b, build: () => ({}) }; return b; },
       getActive: () => ({ getSheetByName: (n: string) => (n === 'Leads' ? sheet.sh : { getSheetId: () => 77, getLastRow: () => 1, appendRow: () => {}, getDataRange: () => ({ getValues: () => [['Setting', 'Value'], ...(opts.settings || [])] }) }), setSpreadsheetTimeZone: () => {}, toast: (m: string) => toasts.push(m), getUrl: () => 'https://sheet.invalid' }),
     },
@@ -138,7 +140,7 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   const rows = () => sheet.data.slice(1).map((r) => ({ id: r[col('Netlify ID')], type: r[col('Lead type')], details: String(r[col('Details')] ?? ''), phone: r[col('Phone')] }));
   const cell = (id: string, h: string) => sheet.data.find((r) => r[col('Netlify ID')] === id)?.[col(h)];
   const setCell = (id: string, h: string, v: any) => { sheet.data.find((r) => r[col('Netlify ID')] === id)![col(h)] = v; };
-  return { ctx, post, rows, mails, fetches, logs, texts, twilioReplies, toasts, docProps, cell, setCell, header: () => sheet.data[0] };
+  return { ctx, post, rows, mails, fetches, logs, order, texts, twilioReplies, toasts, docProps, cell, setCell, header: () => sheet.data[0] };
 }
 
 const callSid = () => 'CA' + hex(16);
@@ -545,6 +547,12 @@ for (const [label, breakIt] of [
   t.ctx.PropertiesService.getDocumentProperties = () => { const d = real(); return { ...d, setProperty: (k: string, v: string) => { d.setProperty(k, v); if (k.startsWith('pending_')) throw new Error('saved, then failed'); } }; };
   t.post({ ...form('twice00001'), form_name: 'estimate' });
   ok(t.mails.length === 4 && t.texts.length === 2 && !t.docProps.pending_twice00001, 'pending mark saved but reported as failed: alerted once, no mark left for the trigger');
+}
+
+for (const [name, event] of [['form lead', { ...form('flush00001'), form_name: 'estimate' }], ['missed call', missed(callSid())]] as const) {
+  const t = setup();
+  t.post(event);
+  ok(t.order[0] === 'flush 1' && t.order[1] === 'release', `${name}: the row is saved before the lock opens, so two at once never share a row`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nAll passed');
