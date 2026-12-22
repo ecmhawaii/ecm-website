@@ -412,7 +412,7 @@ for (const e of [missed(callSid()), voicemail(callSid())]) {
   t.docProps.claimSends = JSON.stringify(Array(10).fill(Date.now()));
   t.docProps.floodAlertAt = String(Date.now());
   t.post(form('flood00001'));
-  ok(t.mails.length === 0 && t.texts.length === 2, 'flood cap reached: claim emails held, texts still go out');
+  ok(t.mails.length === 0 && t.texts.length === 2, 'email flood cap reached: claim emails held, texts still go out');
 }
 {
   const t = setup({ props: AI, ai: [says('Hot')] });
@@ -461,6 +461,49 @@ for (const e of [missed(callSid()), voicemail(callSid())]) {
   const t = setup({ props: AI, ai: [says('Spam or vendor'), says('Cold'), { code: 401 }] });
   t.ctx.testTriage();
   ok(t.rows().length === 0 && t.mails.length === 0 && t.texts.length === 0 && /Vendor pitch: Spam or vendor[\s\S]*Detailed job: failed, HTTP 401[\s\S]*2 of 2 phone numbers valid/.test(t.toasts[0]), 'testTriage: shows labels and errors, no rows, emails or texts');
+}
+
+for (const [name, extra] of [['estimate', { 'project-type': 'ADU', notes: 'We sell payroll software' }], ['checklist-request', { checklist: 'adu' }]] as const) {
+  const t = setup({ props: AI, ai: [says('Spam or vendor')] });
+  let alertedFirst = false;
+  const real = t.ctx.UrlFetchApp.fetch;
+  t.ctx.UrlFetchApp.fetch = (u: string, o: any) => { alertedFirst = t.mails.length === 4 && t.texts.length === 2; return real(u, o); };
+  const id = `always_${name.slice(0, 5)}`;
+  t.post({ ...form(id, extra), form_name: name });
+  ok(t.mails.length === 4 && t.texts.length === 2 && t.cell(id, 'Lead quality') === 'Spam or vendor' && alertedFirst, `${name} labeled Spam or vendor: emails and texts go out anyway, before the AI answers`);
+  t.setCell(id, 'Received (HST)', minutesAgo(30));
+  t.mails.length = 0;
+  t.ctx.settings_ = () => ({ after: 15, start: 0, end: 24, days: [1], maxPerHour: 10 });
+  t.ctx.nudgeUnclaimed();
+  ok(t.mails.length === 4, `${name} labeled Spam or vendor: still nudged`);
+  t.mails.length = 0;
+  t.ctx.dailyDigest();
+  ok(!/to confirm/.test(t.mails[0].subject) && !/please confirm/.test(t.mails[0].body), `${name} labeled Spam or vendor: a normal lead in the digest`);
+}
+{
+  const t = setup({ props: AI });
+  const ids = Array.from({ length: 14 }, (_, i) => `burst000${10 + i}`);
+  for (const id of ids) t.post({ ...form(id), form_name: 'estimate' });
+  ok(t.rows().length === 14 && t.texts.length === 20, 'burst of 14: all logged, the first 10 texted one by one');
+  t.setCell(ids[13], 'Owner', 'Person 1');
+  t.ctx.settings_ = () => ({ after: 15, start: 24, end: 24, days: [], maxPerHour: 10 }); // window closed
+  t.texts.length = 0;
+  t.ctx.nudgeUnclaimed(); t.ctx.nudgeUnclaimed();
+  ok(t.texts.length === 2 && t.texts.every((x) => x.payload.Body === 'ECM: 3 more new leads are waiting in the lead log\nhttps://sheet.invalid#gid=77'), 'burst of 14, one claimed: one text says 3 more are waiting, once, at any hour');
+  t.post({ ...form('burst00099'), form_name: 'estimate' });
+  t.ctx.nudgeUnclaimed();
+  ok(t.texts.length === 2, 'lead 15 in the same hour: held, no second summary yet');
+  t.docProps.heldTextAt = String(minutesAgo(61).getTime());
+  t.ctx.nudgeUnclaimed();
+  ok(t.texts.length === 4 && /^ECM: 1 more new lead is waiting/.test(t.texts[2].payload.Body), 'an hour later: the next summary covers it, so none is dropped');
+  t.docProps.textSends = JSON.stringify(Array(10).fill(minutesAgo(61).getTime()));
+  t.post({ ...form('burst00100'), form_name: 'estimate' });
+  ok(t.texts.length === 6 && /^ECM new lead: /.test(t.texts[4].payload.Body), 'after the hour: texts are one by one again');
+}
+{
+  const t = setup({ props: { ...AI, TWILIO_SMS_KEY_SID: '' } });
+  for (let i = 0; i < 12; i++) t.post({ ...form(`notext00${10 + i}`), form_name: 'estimate' });
+  ok(t.texts.length === 0 && !Object.keys(t.docProps).some((k) => /text/i.test(k)), 'texts off: nothing is counted or held for later');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nAll passed');

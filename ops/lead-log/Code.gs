@@ -27,12 +27,14 @@
  *  - Flood cap: past "Max claim emails per hour" (Settings, default 10 leads an hour), rows are
  *    still added but claim emails stop, and one alert goes to everyone (at most once an hour).
  *  - AI triage (2026-12-21): each new form lead's message goes to the Claude API, which answers one
- *    label (Lead quality) and a one line Reason. "Spam or vendor" sends no claim email, nudge or
- *    text, and is listed in the daily digest for a person to confirm. Status is never changed.
+ *    label (Lead quality) and a one line Reason. Only a CONTACT form message can be held back by
+ *    its label: "Spam or vendor" there sends no claim email, nudge or text, and is listed in the
+ *    daily digest for a person to confirm. Estimate and checklist requests always alert, before
+ *    the AI is even asked. Status is never changed.
  *    Fails open: any error leaves Lead quality blank and the alerts go out. Off without a key.
- *  - Text alerts (2026-12-21): new form leads that are not "Spam or vendor" are texted to everyone
- *    with a TEAM_n_PHONE as they come in, any hour, any day. The nudge window, response days and
- *    flood cap apply to emails only, never to texts. Off until set up.
+ *  - Text alerts (2026-12-21): new form leads (except held contact messages) are texted to everyone
+ *    with a TEAM_n_PHONE as they come in, any hour, any day. Past TEXT_MAX_PER_HOUR in an hour, the
+ *    rest are replaced by one text with how many are waiting. Off until set up.
  *
  * Script Properties (Project Settings > Script Properties). Never in code:
  *   WEBHOOK_KEY          long random string; LEAD_LOG_URL in Netlify's env vars ends with ?k=<it>
@@ -79,11 +81,13 @@ var AUDIO_MAX_BYTES = 10 * 1024 * 1024;
 var AUDIO_FALLBACK = 'Audio could not be attached. It is saved in Twilio under Voice, Recordings.';
 var DAY_NAMES = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']; // Utilities.formatDate 'u': 1 Monday .. 7 Sunday
 var SPAM = 'Spam or vendor';
+var HOLDABLE = { contact: true }; // the only form whose label can hold back its alerts
 var QUALITIES = [SPAM, 'Cold', 'Warm', 'Hot'];
 var TRIAGE_MODEL = 'claude-haiku-5-5';
 var TRIAGE_SLOW_MS = 5000;                // the site's relay gives up after 10 seconds, so after one
 var TRIAGE_PAUSE_MS = 30 * 60 * 1000;     // slow answer triage pauses (leads still alert, unlabeled)
 var PENDING_AFTER_MS = 3 * 60 * 1000;     // alerts not out by then are sent by the 5 minute trigger
+var TEXT_MAX_PER_HOUR = 10;              // leads texted one by one per rolling hour, then one summary
 var TRIAGE_PROMPT = [
   'You sort messages sent through the website of a Hawaii general contractor. Give each one a label and a reason.',
   '',
@@ -218,6 +222,15 @@ function doPost(e) {
     lock.releaseLock();
   }
   // The row is saved. Whatever triage does from here, the alerts still go out.
+  if (!HOLDABLE[form]) {
+    // Estimate and checklist requests: alert first, so neither a label nor a slow API can matter.
+    try {
+      if (!tracked || takePending_(id)) alertLead_(id, lead.cells);
+    } finally {
+      try { triage_(id, lead.cells); } catch (err) { /* the label is extra */ }
+    }
+    return text_('ok');
+  }
   var spam = false;
   try { spam = triage_(id, lead.cells); } catch (err) { spam = false; }
   if ((!tracked || takePending_(id)) && !spam) alertLead_(id, lead.cells);
@@ -581,8 +594,67 @@ function alertLead_(id, cells) {
   try {
     sendClaimEmails_(id, firstName_(cells['Name']), cells['Project type'], cells['Lead type'], cells['Island'], 'New lead');
   } finally {
-    sendTexts_(cells);
+    textLead_(id, cells);
   }
+}
+
+/**
+ * Texts this lead now, or holds it for the summary text once TEXT_MAX_PER_HOUR leads were texted in
+ * the last hour. If the count cannot be read, the lead is texted.
+ */
+function textLead_(id, cells) {
+  var hold = false;
+  try {
+    if (!smsConfig_()) return;
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      var dp = PropertiesService.getDocumentProperties();
+      var now = Date.now();
+      var sent = [];
+      try { sent = JSON.parse(dp.getProperty('textSends') || '[]'); } catch (err) { sent = []; }
+      sent = sent.filter(function (t) { return now - t < 3600000; });
+      if (sent.length >= TEXT_MAX_PER_HOUR) {
+        dp.setProperty('heldtext_' + id, String(now));
+        hold = true;
+      } else {
+        sent.push(now);
+        dp.setProperty('textSends', JSON.stringify(sent));
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) { /* text it */ }
+  if (!hold) sendTexts_(cells);
+}
+
+/**
+ * Every 5 minutes, at any hour: one text for all leads held by textLead_ that are still New and
+ * unclaimed. At most one an hour; leads held after it go in the next one.
+ */
+function sendHeldTexts_(values, c) {
+  if (!smsConfig_()) return;
+  var held = {}, count = 0;
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var dp = PropertiesService.getDocumentProperties();
+    var all = dp.getProperties();
+    var keys = Object.keys(all).filter(function (k) { return k.indexOf('heldtext_') === 0; });
+    if (!keys.length || Date.now() - Number(all.heldTextAt || 0) < 3600000) return;
+    keys.forEach(function (k) { held[k.slice(9)] = true; });
+    for (var i = 1; i < values.length; i++) {
+      var v = values[i];
+      var id = String(v[c['Netlify ID'] - 1]);
+      if (!held[id]) continue;
+      dp.deleteProperty('heldtext_' + id); // a row logged after `values` was read waits for the next run
+      if (v[c['Status'] - 1] === 'New' && !v[c['Owner'] - 1] && !isHeld_(v, c)) count++;
+    }
+    if (count) dp.setProperty('heldTextAt', String(Date.now()));
+  } finally {
+    lock.releaseLock();
+  }
+  if (count) sendTextBody_('ECM: ' + count + ' more new ' + (count === 1 ? 'lead is' : 'leads are') + ' waiting in the lead log');
 }
 
 /**
@@ -599,7 +671,7 @@ function sendPendingAlerts_(values, c) {
   for (var i = 1; i < values.length; i++) {
     var v = values[i];
     var id = String(v[c['Netlify ID'] - 1]);
-    if (!due[id] || !takePending_(id) || isSpamNew_(v, c)) continue;
+    if (!due[id] || !takePending_(id) || isHeld_(v, c)) continue;
     sent[id] = true;
     alertLead_(id, rowCells_(v, c));
   }
@@ -617,11 +689,16 @@ function smsConfig_() {
 
 /** Texts name, project type, island and the Tracker link. A failure is ignored: the email went out. */
 function sendTexts_(cells) {
+  var who = [cells['Name'], cells['Project type'], cells['Island']].map(smsClean_).filter(String).join(', ');
+  sendTextBody_('ECM new lead: ' + (who || 'no name given'));
+}
+
+/** One text to every alert phone, ending with the Tracker link. */
+function sendTextBody_(line) {
   try {
     var cfg = smsConfig_();
     if (!cfg) return;
-    var who = [cells['Name'], cells['Project type'], cells['Island']].map(smsClean_).filter(String).join(', ');
-    var body = 'ECM new lead: ' + (who || 'no name given') + '\n' + trackerUrl_();
+    var body = line + '\n' + trackerUrl_();
     UrlFetchApp.fetchAll(cfg.phones.map(function (to) {
       return {
         url: 'https://api.twilio.com/2010-04-01/Accounts/' + cfg.account + '/Messages.json',
@@ -645,9 +722,9 @@ function trackerUrl_() {
   return ss.getUrl() + (tab ? '#gid=' + tab.getSheetId() : '');
 }
 
-/** Labeled "Spam or vendor" and still New: held back until a person changes the label or Status. */
-function isSpamNew_(v, c) {
-  return !!c['Lead quality'] && v[c['Lead quality'] - 1] === SPAM && v[c['Status'] - 1] === 'New';
+/** A contact message labeled "Spam or vendor" and still New: held until a person changes either. */
+function isHeld_(v, c) {
+  return HOLDABLE[v[c['Form'] - 1]] === true && !!c['Lead quality'] && v[c['Lead quality'] - 1] === SPAM && v[c['Status'] - 1] === 'New';
 }
 
 function rowCells_(v, c) {
@@ -926,6 +1003,7 @@ function nudgeUnclaimed() {
   var c = cols_(sh);
   var values = leadValues_(sh, c);
   var justSent = sendPendingAlerts_(values, c); // any day, any hour, like the claim emails
+  try { sendHeldTexts_(values, c); } catch (err) { /* never blocks the nudges */ }
   if (!inWindow_(settings, new Date())) return;
   var docProps = PropertiesService.getDocumentProperties();
   var cutoff = Date.now() - settings.after * 60000;
@@ -934,7 +1012,7 @@ function nudgeUnclaimed() {
     var id = String(v[c['Netlify ID'] - 1]);
     var received = v[c['Received (HST)'] - 1];
     if (!id || v[c['Status'] - 1] !== 'New' || v[c['Owner'] - 1] || !(received instanceof Date) || received.getTime() > cutoff) continue;
-    if (isSpamNew_(v, c) || justSent[id]) continue;
+    if (isHeld_(v, c) || justSent[id]) continue;
     if (docProps.getProperty('nudged_' + id)) continue;
     // Marked only when the emails went out (the flood cap can hold them back; the next run retries).
     if (sendClaimEmails_(id, firstName_(v[c['Name'] - 1]), v[c['Project type'] - 1], v[c['Lead type'] - 1], v[c['Island'] - 1], 'Still unclaimed')) {
@@ -962,7 +1040,7 @@ function dailyDigest() {
     var v = values[i];
     if (!v[c['Netlify ID'] - 1]) continue;
     var line = leadLine_(v, c);
-    if (isSpamNew_(v, c)) { spam.push(line + (v[c['Reason'] - 1] ? ': ' + v[c['Reason'] - 1] : '')); continue; }
+    if (isHeld_(v, c)) { spam.push(line + (v[c['Reason'] - 1] ? ': ' + v[c['Reason'] - 1] : '')); continue; }
     var received = v[c['Received (HST)'] - 1];
     if (received instanceof Date && received >= overnightFrom && received < overnightTo) overnight.push(line);
     var status = v[c['Status'] - 1];

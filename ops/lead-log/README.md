@@ -17,11 +17,12 @@ What it does:
 - **Flood cap.** If more leads arrive in an hour than "Max claim emails per hour" (default 10), the extra rows are still added but their claim emails stop. Both people get one alert, at most once an hour: "Unusual number of leads in the last hour, check the lead log". Each lead counts once, however many people it emails. Leads held back this way get the normal nudge later, once the hour's count drops, and the nudges count toward the cap too.
 
 - **AI triage (off until a key is set).** Each new form lead's message goes to the Claude API (Haiku 5.5), which fills in **Lead quality** (Spam or vendor, Cold, Warm, Hot) and a one line **Reason**.
-  - Spam or vendor gets no claim email, nudge or text. It stays New and is listed in the daily digest until a person confirms. Triage never changes Status.
+  - **Only contact form messages can be held back.** One labeled Spam or vendor gets no claim email, nudge or text. It stays New and is listed in the daily digest until a person confirms. Triage never changes Status.
+  - Estimate and checklist requests always send the claim email, nudge and text, whatever the label says. Their alerts go out before the AI is asked.
   - Right label: set Status to Lost. Wrong label: change Lead quality, and the lead gets its nudge and touches like any other.
   - If the API fails, times out or gives anything but one of the four labels, Lead quality stays blank and the alerts go out.
   - Missed calls and voicemails are not labeled.
-- **Text alerts (off until Twilio is set up).** New form leads that are not Spam or vendor are texted to everyone with a `TEAM_n_PHONE`: name, project type, island and the Tracker link. They go out the moment a lead comes in, any hour, any day. The nudge window, response days and flood cap apply to emails only.
+- **Text alerts (off until Twilio is set up).** New form leads, except held contact messages, are texted to everyone with a `TEAM_n_PHONE`: name, project type, island and the Tracker link. They go out the moment a lead comes in, any hour, any day. The nudge window, response days and email flood cap do not apply to them. After 10 leads in a rolling hour, the rest are replaced by one text ("ECM: 7 more new leads are waiting in the lead log"), sent within about 5 minutes and at most once an hour.
 
 Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8, web app settings).
 
@@ -175,7 +176,7 @@ Changing a row's Status starts that status's cadence. The weekly summary counts 
 | Nudge window start (hour, HST) | 7 | Nudges start, and the digest's window ends, at this hour |
 | Nudge window end (hour, HST) | 19 | Nudges stop, and the next digest's window starts, at this hour |
 | Response days | Mon to Sat | Days nudges and digests run. Write a range ("Mon to Sat"), a list ("Mon, Wed, Fri") or both ("Mon to Fri, Sun"). Blank or unreadable means Mon to Sat |
-| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. It holds emails only, never texts |
+| Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. Texts have their own limit in the code |
 
 No secrets go on this tab. Running `setupSheet` again adds any missing setting with its default and leaves the others alone. That's the way to add the two new rows to a sheet made before 2026-11-26. It also adds any missing Leads column (such as Form version) at the end of an older Leads tab; the script finds columns by header name, so the position does not matter.
 
@@ -247,7 +248,7 @@ Before turning triage on: Jesse's OK to send lead messages to the Claude API, an
 
 How it behaves:
 - **What is sent to the API:** the Details text, project type, island, form, source page and "heard about". The name, phone and email fields are never sent, and phone numbers and emails typed into a message are masked in the usual formats. A name or street address typed into the message itself is not masked.
-- **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A message can't run anything or invent a label, but it can talk the AI into the wrong one of the four. A real customer who sounds like a vendor gets no alert and shows up only in the next digest, so check "to confirm" leads every day.
+- **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A message can't run anything or invent a label, but it can talk the AI into the wrong one of the four. A customer who writes through the contact form and sounds like a vendor gets no alert and shows up only in the next digest, so check "to confirm" leads every day.
 - **Slow API.** The website relay gives up after 10 seconds. If an answer takes over 5 seconds, triage pauses for 30 minutes and leads go out unlabeled. If a run is cut off while waiting, the 5 minute trigger sends the alerts.
 - **A text that fails** is not retried or reported. The claim email is still the main alert. Twilio's message log shows why a text was blocked.
 
