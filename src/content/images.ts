@@ -207,7 +207,6 @@ export const photos: Record<string, ImageSlot> = {
   'waianae-remodel-2-shower': job(waianaeRemodel2Shower, 'Remodeled bathroom with a dark tiled shower in a Waianae home'),
 };
 
-// concrete-walkway-3 is not used anywhere: two crew faces are clearly readable (SOURCES.md).
 // Edited copies for the home page (2026-11-27). The originals stay under their own keys for the portfolio.
 photos['hawaii-island-new-home-exterior-1-edit'] = job(hawaiiIslandNewHomeExterior1Edit, 'Front of a new single family home on the Big Island with a garage and covered porch');
 // Home page project card for the Big Island new homes (2026-12-14), now that exterior-1-edit is the hero.

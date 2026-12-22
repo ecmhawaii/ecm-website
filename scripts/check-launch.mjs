@@ -1,6 +1,5 @@
 // Launch gate. `npm run check:launch` builds the site, then FAILS while any draft-only
 // item remains. Run it before asking for the launch merge.
-import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SITE, SITE_NOINDEX, LEGAL_EFFECTIVE_DATE } from '../site.config.mjs';
@@ -99,12 +98,19 @@ if (!phoneLine || !phoneValue || phoneValue === placeholder || phoneDigits.lengt
   const oldPages = pages.filter((p) => oldNumber.test(p.html));
   if (oldPages.length) blockers.push(`Old phone number 987-5782 still in the build on ${oldPages.length} pages: ${oldPages.map((p) => p.path).join(', ')}`);
 }
-// Numbers that must never be on the site (2026-12-05: a personal cell was published by mistake).
-// Stored as SHA-256 of the 10 digits, so the number itself is not in this public repo.
-const BLOCKED_NUMBER_HASHES = ['97bcbe993bf3e711e12aa68607ca6f590076e1aa45594d1a98216bbcb44d0613'];
+// Personal numbers that must never be on the site.
+// They come from the private setting BLOCKED_PHONE_NUMBERS (ten digits each, separated by commas) in
+// the environment that runs this check. Never put them in this repo in any form. This
+// script never prints them.
+const blockedEntries = (process.env.BLOCKED_PHONE_NUMBERS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const blockedNumbers = blockedEntries.map((s) => s.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''));
+if (!blockedEntries.length) {
+  notes.push('NOT CHECKED: BLOCKED_PHONE_NUMBERS is not set, so the pages were not checked for personal phone numbers.');
+} else if (blockedNumbers.some((n) => n.length !== 10)) {
+  blockers.push('BLOCKED_PHONE_NUMBERS has an entry that is not a ten digit phone number. Separate numbers with commas.');
+}
 const phoneLike = /(?:tel:\+?1?|\+1[\s.-]?|\b1[\s.-])?\(?\b(\d{3})\)?[\s.-]?(\d{3})[\s.-]?(\d{4})\b/g;
-const blockedPages = pages.filter((p) => [...p.html.matchAll(phoneLike)].some((m) =>
-  BLOCKED_NUMBER_HASHES.includes(createHash('sha256').update(m[1] + m[2] + m[3]).digest('hex'))));
+const blockedPages = pages.filter((p) => [...p.html.matchAll(phoneLike)].some((m) => blockedNumbers.includes(m[1] + m[2] + m[3])));
 if (blockedPages.length) blockers.push(`A blocked phone number (a personal cell) is in the build on ${blockedPages.length} pages: ${blockedPages.map((p) => p.path).join(', ')}. Check PHONE in src/content/site.ts.`);
 // Manual, not checked by this script: the call routing (docs/launch-runbook.md step 1.8).
 notes.push('MANUAL before launch: test call to the sales line number rings Ellard, Bleys, Diego and Jesse, and the voicemail transcript arrives (docs/launch-runbook.md step 1.8).');
