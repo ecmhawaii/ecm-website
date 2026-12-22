@@ -12,7 +12,7 @@
 // - step counter: docs/funnel-counter.md
 // Links in text use [label](/path) and only point to pages on this site; **text** is bold.
 import { business } from './site';
-import { LEGAL_EFFECTIVE_DATE } from '../../site.config.mjs';
+import { LEGAL_EFFECTIVE_DATE, PRIVACY_EFFECTIVE_DATE } from '../../site.config.mjs';
 
 export type LegalSection = { heading: string; paragraphs?: string[]; list?: string[]; after?: string[] };
 
@@ -38,6 +38,8 @@ function effectiveDate(iso: string): { text: string; iso: string } {
   return { text: `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`, iso };
 }
 const effective = effectiveDate(LEGAL_EFFECTIVE_DATE);
+// The privacy policy changed after launch (2026-12-22, the AI provider line, approved by Ellard).
+const privacyEffective = effectiveDate(PRIVACY_EFFECTIVE_DATE || LEGAL_EFFECTIVE_DATE);
 
 export const privacyPage = { id: 'privacy-page', confirm: true,
   path: '/privacy',
@@ -45,11 +47,11 @@ export const privacyPage = { id: 'privacy-page', confirm: true,
   description: 'What the forms on this site collect, where that information goes, who helps us handle it, text message consent and your choices.',
   h1: 'Privacy Policy',
   navLabel: 'Privacy Policy',
-  updated: 'December 5, 2026',
-  updatedISO: '2026-12-05',
-  // One launch-day date for both pages: LEGAL_EFFECTIVE_DATE in site.config.mjs.
-  effectiveDate: effective.text,
-  effectiveDateISO: effective.iso,
+  updated: 'December 22, 2026',
+  updatedISO: '2026-12-22',
+  // Its own date since 2026-12-22: PRIVACY_EFFECTIVE_DATE in site.config.mjs.
+  effectiveDate: privacyEffective.text,
+  effectiveDateISO: privacyEffective.iso,
   intro: 'This policy applies to the pages and forms on ecmhawaii.com.',
   sections: [
     {
@@ -83,6 +85,7 @@ export const privacyPage = { id: 'privacy-page', confirm: true,
       paragraphs: [
         'ECM uses Netlify for website hosting, form processing, submission storage and submission emails. Google stores selected submissions in a team spreadsheet and sends lead alerts. ECM also receives submissions through its email service. We plan to use Twilio for text messages. These providers receive information to provide the services described here.',
         'Calls to our sales line run through Twilio: if no one answers, we log your phone number, and a voicemail you leave is recorded and transcribed by Twilio so we can call you back.',
+        'We use an AI service from Anthropic to help sort estimate, contact and checklist requests. It receives your message or request details, project type, island, how you heard about us and the page you wrote from. We do not send it the name, phone number or email you enter in those fields.',
       ],
     },
     {
@@ -176,7 +179,7 @@ export const termsPage = { id: 'terms-page', confirm: true,
   navLabel: 'Terms',
   updated: 'November 26, 2026',
   updatedISO: '2026-11-26',
-  // One launch-day date for both pages: LEGAL_EFFECTIVE_DATE in site.config.mjs.
+  // The launch date: LEGAL_EFFECTIVE_DATE in site.config.mjs.
   effectiveDate: effective.text,
   effectiveDateISO: effective.iso,
   intro: 'These terms apply to the pages and forms on ecmhawaii.com, the website of Elite Construction Management LLC (ECM).',
