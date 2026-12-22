@@ -75,7 +75,15 @@ const asText = (b: unknown) => (b instanceof Uint8Array ? new TextDecoder().deco
 const leadLogFetch = (async (_url: string, init: RequestInit) => { logged.push(asText(init.body)); return new Response('ok', { status: 200 }); }) as unknown as typeof fetch;
 const relay = makeHandler((k) => ({ LEAD_HOOK_JWS_SECRET: NETLIFY_SECRET, LEAD_HOOK_TWILIO_SECRET: SECRET, LEAD_LOG_URL: 'https://lead-log.invalid/exec?k=t' } as Record<string, string>)[k], leadLogFetch, () => {});
 let relayDown = false;
+// Twilio's Calls/{Sid}.json, used by /after-dial to find who answered. A status, 'throw', or the leg's To.
+let lookups: { url: string; auth: string }[] = [];
+let lookupReply: { to?: string; status?: number } | 'throw' = {};
 (globalThis as any).fetch = async (url: string, init: RequestInit) => {
+  if (url.startsWith('https://api.twilio.com/')) {
+    lookups.push({ url, auth: (init.headers as Record<string, string>).authorization });
+    if (lookupReply === 'throw') throw new Error('network');
+    return new Response(JSON.stringify({ to: lookupReply.to }), { status: lookupReply.status || 200 });
+  }
   const headers = Object.fromEntries(Object.entries(init.headers as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
   sent.push({ url, headers, body: String(init.body) });
   if (relayDown) throw new Error('network');
@@ -83,7 +91,7 @@ let relayDown = false;
   relayStatus.push(res.status);
   return res;
 };
-const reset = () => { sent = []; relayStatus = []; logged = []; relayDown = false; };
+const reset = () => { lookups = []; lookupReply = {}; sent = []; relayStatus = []; logged = []; relayDown = false; };
 
 // ---------------------------------------------------------------- source checks
 const sources = readdirSync(DIR).filter((f) => f.endsWith('.js'));
@@ -93,10 +101,14 @@ ok(sources.every((f) => !/[\u2013\u2014]/.test(readFileSync(join(DIR, f), 'utf8'
 
 // ---------------------------------------------------------------- incoming
 {
-  const x = body(await run('incoming', CTX, { From: fakeNumber(9), CallSid: CALL_SID }));
-  ok(x === `<Response><Dial timeout="20" answerOnBridge="true" action="/after-dial"><Number url="/screen">${CTX.AGENT_1}</Number><Number url="/screen">${CTX.AGENT_2}</Number><Number url="/screen">${CTX.AGENT_3}</Number><Number url="/screen">${CTX.AGENT_4}</Number></Dial></Response>`,
-    'incoming: one <Dial timeout 20 answerOnBridge action /after-dial> with 4 <Number url=/screen> from AGENT_1..4');
-  ok(!/callerId/.test(x), 'incoming: no callerId attribute (the caller\'s own number passes through)');
+  const SALES = fakeNumber(8);
+  const x = body(await run('incoming', CTX, { From: fakeNumber(9), To: SALES, CallSid: CALL_SID }));
+  const url = `/screen?caller_id=${encodeURIComponent(fakeNumber(9))}`;
+  ok(x === `<Response><Dial timeout="20" answerOnBridge="true" action="/after-dial" callerId="${SALES}">${[CTX.AGENT_1, CTX.AGENT_2, CTX.AGENT_3, CTX.AGENT_4].map((n) => `<Number url="${url}">${n}</Number>`).join('')}</Dial></Response>`,
+    'incoming: one <Dial> with callerId = the sales line number dialed (To), and 4 <Number> that pass the caller to /screen');
+  const anon = body(await run('incoming', CTX, { From: 'anonymous', To: SALES }));
+  ok(anon.includes(`callerId="${SALES}"`) && (anon.match(/caller_id=anonymous/g) || []).length === 4, 'incoming, blocked caller ID: our phones still show the sales line');
+  ok(!/callerId/.test(body(await run('incoming', CTX, { From: fakeNumber(9), To: 'sip:x' }))), 'incoming: To is not a US number, so no callerId is set and the call still rings');
   const y = body(await run('incoming', { ...CTX, AGENT_2: 'not a number', AGENT_3: '', AGENT_4: '+1 808' }, {}));
   ok((y.match(/<Number /g) || []).length === 1 && y.includes(CTX.AGENT_1), 'incoming: a missing or malformed AGENT_n is skipped');
   const z = body(await run('incoming', {}, {}));
@@ -105,9 +117,14 @@ ok(sources.every((f) => !/[\u2013\u2014]/.test(readFileSync(join(DIR, f), 'utf8'
 
 // ---------------------------------------------------------------- screen and screen-result
 {
-  const x = body(await run('screen', CTX, {}));
+  const says = async (event: object) => (body(await run('screen', CTX, event)).match(/<Say>(.*)<\/Say>/) || [])[1];
+  ok(await says({ caller_id: fakeNumber(9), From: fakeNumber(8) }) === 'ECM website call from 8 0 8, 5 5 5, 0 1 1 9. Press 1 to take it.',
+    'screen: reads out the caller\'s number digit by digit, not From (the sales line)');
+  for (const c of ['anonymous', '', '+266696687', 'Restricted'])
+    ok(await says({ caller_id: c, From: fakeNumber(8) }) === 'ECM website call from a blocked or international number. Press 1 to take it.', `screen: blocked caller ID ("${c}") is said in words`);
+  const x = body(await run('screen', CTX, { From: fakeNumber(9) }));
   ok(x === '<Response><Gather numDigits="1" timeout="6" action="/screen-result"><Say>ECM website call. Press 1 to take it.</Say></Gather><Hangup/></Response>',
-    'screen: says the prompt inside <Gather numDigits 1 timeout 6 action /screen-result>, then hangs up that leg on no input');
+    'screen, no caller_id (older /incoming still deployed): says the plain prompt inside <Gather numDigits 1 timeout 6 action /screen-result>, then hangs up that leg on no input');
   ok(body(await run('screen-result', CTX, { Digits: '1' })) === '<Response/>', 'screen-result: 1 returns an empty response (bridges the caller)');
   ok(body(await run('screen-result', CTX, { Digits: '2' })) === '<Response><Hangup/></Response>', 'screen-result: any other digit hangs up that leg');
   ok(body(await run('screen-result', CTX, {})) === '<Response><Hangup/></Response>', 'screen-result: no digit hangs up that leg');
@@ -116,9 +133,41 @@ ok(sources.every((f) => !/[\u2013\u2014]/.test(readFileSync(join(DIR, f), 'utf8'
 // ---------------------------------------------------------------- after-dial
 const GREETING = 'Thanks for calling Elite Construction Management. Please leave your name, number and a few words about your project, and we will get back to you within one business day.';
 {
+  // Answered: press 1 and talked.
+  const LEG = 'CA' + randomBytes(16).toString('hex');
+  const ACCOUNT = 'AC' + randomBytes(16).toString('hex');
+  const KEYED = { ...CTX, LOOKUP_KEY_SID: 'SK' + randomBytes(16).toString('hex'), LOOKUP_KEY_SECRET: randomBytes(16).toString('hex') };
+  const talked = { AccountSid: ACCOUNT, CallSid: CALL_SID, From: fakeNumber(9), DialCallStatus: 'completed', DialBridged: 'true', DialCallSid: LEG, DialCallDuration: '252' };
   reset();
-  const x = body(await run('after-dial', CTX, { CallSid: CALL_SID, From: fakeNumber(9), DialCallStatus: 'completed', DialBridged: 'true' }));
-  ok(x === '<Response><Hangup/></Response>' && sent.length === 0, 'after-dial: completed and bridged hangs up, logs nothing');
+  lookupReply = { to: CTX.AGENT_3 };
+  const before = Date.now();
+  const x = body(await run('after-dial', KEYED, talked));
+  const a = JSON.parse(logged[0] || '{}');
+  ok(x === '<Response><Hangup/></Response>' && sent.length === 1 && relayStatus[0] === 200 && a.event === 'phone_answered' && a.source === 'sales-line' && a.call_sid === CALL_SID && a.from === fakeNumber(9),
+    'answered: hangs up and logs one phone_answered event with the caller\'s number, accepted by the relay');
+  ok(a.agent === 3 && a.call_duration === 252, 'answered: who answered (AGENT_3) and the length reach the lead log');
+  ok(Math.abs(Date.parse(a.called_at) - (before - 252_000)) < 5000, 'answered: the time is when the call was picked up, not when it ended');
+  ok(lookups.length === 1 && lookups[0].url === `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT}/Calls/${LEG}.json` && lookups[0].auth === 'Basic ' + Buffer.from(`${KEYED.LOOKUP_KEY_SID}:${KEYED.LOOKUP_KEY_SECRET}`).toString('base64'),
+    'answered: looks up the answering leg once, with the read only key');
+  ok(!sent[0].body.includes(CTX.AGENT_3), 'answered: the agent\'s own cell number is never sent');
+  for (const [label, ctx, reply] of [
+    ['the lookup answers 401', KEYED, { status: 401 }],
+    ['the lookup cannot connect', KEYED, 'throw'],
+    ['the leg is not one of our phones', KEYED, { to: fakeNumber(7) }],
+    ['the key is not set up', CTX, {}],
+  ] as const) {
+    reset();
+    lookupReply = reply as typeof lookupReply;
+    await run('after-dial', ctx, talked);
+    const b = JSON.parse(logged[0] || '{}');
+    ok(b.event === 'phone_answered' && b.agent === null && b.call_duration === 252, `answered, ${label}: still logged, nobody named`);
+  }
+  reset();
+  await run('after-dial', KEYED, { ...talked, From: '+266696687', DialCallDuration: undefined });
+  ok(JSON.parse(logged[0] || '{}').from === 'Blocked number' && JSON.parse(logged[0] || '{}').call_duration === null, 'answered, blocked caller ID and no length: logged as "Blocked number", length null');
+  reset();
+  relayDown = true;
+  ok(body(await run('after-dial', KEYED, talked)) === '<Response><Hangup/></Response>', 'answered: still hangs up cleanly when the relay cannot be reached');
 
   reset();
   const y = body(await run('after-dial', CTX, { CallSid: CALL_SID, From: fakeNumber(9), DialCallStatus: 'no-answer', DialBridged: 'false' }));
@@ -145,6 +194,18 @@ const GREETING = 'Thanks for calling Elite Construction Management. Please leave
   reset();
   const v = body(await run('after-dial', CTX, { CallSid: CALL_SID, recorded: '1', RecordingUrl: 'https://api.twilio.com/x' }));
   ok(v === '<Response><Hangup/></Response>' && sent.length === 0, 'after-dial?recorded=1: hangs up, no second missed event, no replayed greeting');
+}
+
+// ---------------------------------------------------------------- blocked caller ID
+{
+  for (const from of ['anonymous', 'Restricted', '+266696687', '+7378742833', '+17378742833', '+8656696']) {
+    reset();
+    await run('after-dial', CTX, { CallSid: CALL_SID, From: from, DialCallStatus: 'no-answer', DialBridged: 'false' });
+    await run('voicemail-done', CTX, { CallSid: CALL_SID, From: from, TranscriptionStatus: 'completed', TranscriptionText: 'x' });
+    ok(relayStatus.join() === '200,200' && logged.every((l) => JSON.parse(l).from === 'Blocked number'), `blocked caller ID (${from}): missed call and voicemail say "Blocked number"`);
+  }
+  const { callerLabel } = require(join(DIR, 'lead-event.js'));
+  ok(callerLabel(fakeNumber(9)) === fakeNumber(9) && callerLabel('+447700900123') === '+447700900123' && callerLabel('') === '', 'real US and international numbers are left alone');
 }
 
 // ---------------------------------------------------------------- voicemail-done
@@ -223,7 +284,12 @@ const GREETING = 'Thanks for calling Elite Construction Management. Please leave
 
   const bad = (o: object) => JSON.stringify({ event: 'phone_missed', call_sid: CALL_SID, from: fakeNumber(9), called_at: new Date().toISOString(), ...o });
   for (const [label, b] of [
-    ['unknown event', bad({ event: 'phone_answered' })],
+    ['unknown event', bad({ event: 'phone_other' })],
+    ['agent 5', bad({ event: 'phone_answered', agent: 5 })],
+    ['agent as text', bad({ event: 'phone_answered', agent: '1' })],
+    ['negative call length', bad({ event: 'phone_answered', call_duration: -1 })],
+    ['answered call carrying a transcript', bad({ event: 'phone_answered', transcript: 'x' })],
+    ['missed call naming an agent', bad({ agent: 1 })],
     ['bad call SID', bad({ call_sid: 'CA123' })],
     ['bad caller field', bad({ from: '<script>' })],
     ['bad call time', bad({ called_at: 'yesterday' })],

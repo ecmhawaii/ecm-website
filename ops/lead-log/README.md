@@ -5,6 +5,7 @@ Code only. Nothing here is deployed by the website build. No URLs, keys or lead 
 What it does:
 
 - **New leads.** Netlify posts each estimate, contact and checklist request to the site's relay (`/api/lead-hook`), which forwards it to the script (see "Netlify setup: the lead relay"). The subcontractor form is ignored. The script adds one row to the Leads tab and emails both teammates a Claim link, on any day and at any hour.
+- **Answered calls.** When someone presses 1 on a sales line call, the ended call is added as Lead type "Answered call" with who answered and how long it lasted, and emailed to everyone. Whoever answered is the Owner, Status starts at Contacted, and there is no Claim link, nudge or next touch. These emails skip the flood cap. `TEAM_n` here must be the same person as `AGENT_n` in Twilio. Deploy steps: `twilio/README.md`, "Update of 2026-12-22".
 - **Claiming.** The Claim link opens a page with the lead's first name, project type and a Claim button.
   - Opening the link claims nothing, so email scanners that prefetch links can't claim a lead.
   - The first tap on Claim wins. The other person gets an email: "<name> claimed it".

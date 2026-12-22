@@ -18,7 +18,9 @@
 //   as LEAD_HOOK_SECRET), claim iss "ecm-twilio", claim sha256 of the raw body, and a required exp
 //   no more than 10 minutes ahead (replays expire). A separate key, so the Netlify webhook key never
 //   leaves Netlify, and a token from one sender can never pass as the other.
-//   The body must be a phone_missed or phone_voicemail event (validated field by field, 400 if not).
+//   The body must be a phone_missed, phone_voicemail or phone_answered event (validated field by
+//   field, 400 if not). phone_answered (2026-12-22) also carries agent (1 to 4, or null when unknown)
+//   and call_duration (whole seconds, or null).
 //   The relay forwards a rebuilt JSON object with only the known fields, marked source "sales-line".
 //   Recordings travel as recording_sid (RE...) and recording_duration (whole seconds, or null when
 //   unknown), never as a media URL (2026-12-13). A recording_url from the earlier function version
@@ -81,7 +83,7 @@ export function verifySignature(token: string, secret: string, body: Uint8Array,
 
 export type PhoneEvent = {
   source: 'sales-line';
-  event: 'phone_missed' | 'phone_voicemail';
+  event: 'phone_missed' | 'phone_voicemail' | 'phone_answered';
   call_sid: string;
   from: string;
   called_at: string;
@@ -89,11 +91,18 @@ export type PhoneEvent = {
   transcription_status: string;
   recording_sid: string;
   recording_duration: number | null;
+  agent?: number | null; // phone_answered only
+  call_duration?: number | null; // phone_answered only
 };
 
 const RECORDING_SID = /^RE[0-9a-f]{32}$/;
 const LEGACY_RECORDING_URL = /^https:\/\/api\.twilio\.com\/2010-04-01\/Accounts\/AC[0-9a-f]{32}\/Recordings\/(RE[0-9a-f]{32})$/;
 export const MAX_RECORDING_S = 600;
+export const MAX_CALL_S = 86_400;
+
+/** A whole number from min to max, null when absent, or undefined when it is anything else. */
+const wholeOrNull = (v: unknown, min: number, max: number): number | null | undefined =>
+  v === undefined || v === null ? null : typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : undefined;
 
 /** The sales line event with only known, checked fields, or null if anything is off. */
 export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
@@ -102,7 +111,7 @@ export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : '');
   const event = str('event');
-  if (event !== 'phone_missed' && event !== 'phone_voicemail') return null;
+  if (event !== 'phone_missed' && event !== 'phone_voicemail' && event !== 'phone_answered') return null;
   const callSid = str('call_sid');
   if (!/^CA[0-9a-f]{32}$/.test(callSid)) return null;
   // Caller ID as Twilio gives it: E.164, or a word such as "Anonymous" for a blocked number.
@@ -128,8 +137,13 @@ export function parsePhoneEvent(body: Uint8Array): PhoneEvent | null {
     if (typeof d !== 'number' || !Number.isInteger(d) || d < 0 || d > MAX_RECORDING_S) return null;
     duration = d;
   }
-  if (event === 'phone_missed' && (transcript || recordingSid || duration !== null)) return null;
-  return { source: 'sales-line', event, call_sid: callSid, from, called_at: calledAt, transcript, transcription_status: status, recording_sid: recordingSid, recording_duration: duration };
+  if (event !== 'phone_voicemail' && (transcript || recordingSid || duration !== null)) return null;
+  const agent = wholeOrNull(raw.agent, 1, 4);
+  const callDuration = wholeOrNull(raw.call_duration, 0, MAX_CALL_S);
+  if (agent === undefined || callDuration === undefined) return null;
+  if (event !== 'phone_answered' && (agent !== null || callDuration !== null)) return null;
+  const answered = event === 'phone_answered' ? { agent, call_duration: callDuration } : {};
+  return { source: 'sales-line', event, call_sid: callSid, from, called_at: calledAt, transcript, transcription_status: status, recording_sid: recordingSid, recording_duration: duration, ...answered };
 }
 
 export function makeHandler(env: Env, fetchFn: typeof fetch = fetch, log: Log = (l) => console.log(l), now: () => number = Date.now) {

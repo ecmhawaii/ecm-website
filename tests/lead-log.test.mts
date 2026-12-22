@@ -154,6 +154,53 @@ const ALL4 = TEAM.map((p) => p.email).sort().join(',');
   ok(t.mails.length === 3 && !t.mails.some((m) => m.to === TEAM[3].email), 'unset TEAM_4: skipped, the other three still get it');
 }
 
+// ------------------------------------------------------------------ answered calls
+const firstCell = (t: any, h: string) => { const sh = t.ctx.sheet_('Leads'); return sh.getRange(2, t.ctx.cols_(sh)[h]).getValue(); };
+const answered = (sid: string, o: object = {}) => ({ ...missed(sid), event: 'phone_answered', agent: 3, call_duration: 252, ...o });
+{
+  const t = setup();
+  const sid = callSid();
+  ok(t.post(answered(sid)) === 'ok' && t.rows().length === 1, 'answered call: one row');
+  const row = t.rows()[0];
+  ok(row.type === 'Answered call' && row.phone.endsWith(fakeNumber(9)) && row.details === 'Answered by: Person 3\nLength: 4 min 12 sec', 'answered call row: type, caller, who answered and length');
+  ok(firstCell(t, 'Received (HST)').toISOString() === CALLED_AT && firstCell(t, 'Owner') === 'Person 3' && firstCell(t, 'Status') === 'Contacted' && firstCell(t, 'Touches') === 1 && firstCell(t, 'Next touch') === '',
+    'answered call row: call time, Owner is who answered, Contacted, no next touch due');
+  ok(emailsTo(t.mails) === ALL4 && t.mails.every((m) => m.subject === `Answered call: ${fakeNumber(9)}`), 'answered call: emails the same four people as a missed call');
+  ok(t.mails.every((m) => ['Call time (HST): Sat Dec 12, 9:15 AM', 'Answered by: Person 3', 'Length: 4 min 12 sec'].every((x) => m.body.includes(x)) && !/Claim it|a=claim/.test(m.body)),
+    'answered call email: time, who and length, and no Claim link');
+  t.mails.length = 0;
+  ok(t.post(answered(sid)) === 'duplicate' && t.mails.length === 0 && t.rows().length === 1, 'answered call repeated: duplicate, no second row or email');
+  ok(!t.logs.length, 'answered call: nothing logged');
+}
+{
+  const t = setup();
+  t.post(answered(callSid(), { from: 'Blocked number', agent: null, call_duration: null }));
+  ok(t.rows()[0].phone === 'Blocked number' && t.rows()[0].details === 'Answered by: unknown\nLength: unknown' && firstCell(t, 'Owner') === '' && t.mails.length === 4 && t.mails[0].subject === 'Answered call: Blocked number',
+    'answered call, blocked caller ID, nobody named, no length: still logged and emailed');
+}
+{
+  const t = setup();
+  for (let i = 0; i < 12; i++) t.post(answered(callSid(), { call_duration: 45 }));
+  ok(t.mails.length === 48 && t.rows()[0].details.endsWith('Length: 45 sec'), 'answered calls: 12 in an hour all emailed (flood cap does not apply)');
+  t.mails.length = 0;
+  t.post(missed(callSid()));
+  ok(t.mails.length === 4 && /^Missed call: /.test(t.mails[0].subject), 'answered calls do not use up the hourly allowance: the next missed call is still emailed');
+}
+{
+  // Nudges: the settings below allow every day and hour, so only the row decides.
+  const t = setup();
+  t.post(answered(callSid(), { agent: null }));
+  t.post(missed(callSid()));
+  t.ctx.settings_ = () => ({ after: 15, start: 0, end: 24, days: [1, 2, 3, 4, 5, 6, 7], maxPerHour: 10 });
+  const c = t.ctx.cols_(t.ctx.sheet_('Leads'));
+  t.ctx.sheet_('Leads').getRange(2, c['Status']).setValue('New'); // even if someone sets it back to New, unowned
+  const old = new t.ctx.Date(Date.now() - 3600_000);
+  for (const r of [2, 3]) t.ctx.sheet_('Leads').getRange(r, c['Received (HST)']).setValue(old);
+  t.mails.length = 0;
+  t.ctx.nudgeUnclaimed();
+  ok(t.mails.length === 4 && t.mails.every((m) => /^Still unclaimed/.test(m.subject) && m.subject.includes('Missed call')), 'nudges: the unclaimed missed call is nudged, the answered call never is');
+}
+
 // ------------------------------------------------------------------ voicemail with audio
 {
   const t = setup();
