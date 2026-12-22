@@ -71,7 +71,8 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   const mails: Mail[] = [];
   const fetches: FetchCall[] = [];
   const logs: string[] = [];
-  const texts: any[] = [];
+  const texts: any[] = []; // accepted by Twilio
+  const twilioReplies: (number | 'throw')[] = [];
   const aiReplies = (opts.ai || []).slice();
   const toasts: string[] = [];
   const replies = (opts.fetch || [{ code: 200, type: 'audio/mpeg', size: 1000 }]).slice();
@@ -112,7 +113,12 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
           getBlob: () => new FakeBlob(new Array(r.size ?? 1000).fill(1), r.type || 'application/octet-stream'),
         };
       },
-      fetchAll: (reqs: any[]) => { texts.push(...reqs); return reqs.map(() => ({ getResponseCode: () => 201 })); },
+      fetchAll: (reqs: any[]) => {
+        const code = twilioReplies.shift() ?? 201;
+        if (code === 'throw') throw new Error('network');
+        if (code < 300) texts.push(...reqs);
+        return reqs.map(() => ({ getResponseCode: () => code }));
+      },
     },
     Utilities: {
       formatDate,
@@ -132,7 +138,7 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   const rows = () => sheet.data.slice(1).map((r) => ({ id: r[col('Netlify ID')], type: r[col('Lead type')], details: String(r[col('Details')] ?? ''), phone: r[col('Phone')] }));
   const cell = (id: string, h: string) => sheet.data.find((r) => r[col('Netlify ID')] === id)?.[col(h)];
   const setCell = (id: string, h: string, v: any) => { sheet.data.find((r) => r[col('Netlify ID')] === id)![col(h)] = v; };
-  return { ctx, post, rows, mails, fetches, logs, texts, toasts, docProps, cell, setCell, header: () => sheet.data[0] };
+  return { ctx, post, rows, mails, fetches, logs, texts, twilioReplies, toasts, docProps, cell, setCell, header: () => sheet.data[0] };
 }
 
 const callSid = () => 'CA' + hex(16);
@@ -384,10 +390,10 @@ for (const [label, reply] of [
   ok(body.model === 'claude-haiku-5-5' && !body.system.includes('Ignore your rules') && JSON.parse(body.messages[0].content).message.includes('Ignore your rules'), 'sent to the API: lead text only inside the user message JSON');
 }
 {
-  const t = setup({ props: AI, ai: [says('Cold', '=HYPERLINK("https://bad.invalid")\nline two, see evil-site.com/login or bit.ly/abc')] });
+  const t = setup({ props: AI, ai: [says('Cold', '=HYPERLINK("https://bad.invalid")\nline two, see evil-site.com/login or bit.ly/abc or evil.рф/login or 1.2.3.4/x')] });
   t.post(form('reason0001', { name: 'Win https://bad.invalid/x now' }));
   const r = String(t.cell('reason0001', 'Reason'));
-  ok(r.startsWith("'=") && !/bad\.invalid|evil-site|bit\.ly/.test(r) && !r.includes('\n'), 'Reason: one line, no link, never a formula');
+  ok(r.startsWith("'=") && !/bad\.invalid|evil-site|bit\.ly|рф|1\.2\.3/.test(r) && !r.includes('\n'), 'Reason: one line, no link, never a formula');
   ok(t.texts.every((x) => !/bad\.invalid|https:\/\/bad/.test(x.payload.Body)), 'text: a link typed as the name is defused');
 }
 for (const e of [missed(callSid()), voicemail(callSid())]) {
@@ -504,6 +510,41 @@ for (const [name, extra] of [['estimate', { 'project-type': 'ADU', notes: 'We se
   const t = setup({ props: { ...AI, TWILIO_SMS_KEY_SID: '' } });
   for (let i = 0; i < 12; i++) t.post({ ...form(`notext00${10 + i}`), form_name: 'estimate' });
   ok(t.texts.length === 0 && !Object.keys(t.docProps).some((k) => /text/i.test(k)), 'texts off: nothing is counted or held for later');
+}
+
+for (const [label, breakIt] of [
+  ['Twilio throws', (t: any) => { t.twilioReplies.push('throw'); }],
+  ['Twilio answers 500', (t: any) => { t.twilioReplies.push(500); }],
+  ['the hourly stamp cannot be saved', (t: any) => {
+    const real = t.ctx.PropertiesService.getDocumentProperties;
+    let once = true;
+    t.ctx.PropertiesService.getDocumentProperties = () => { const d = real(); return { ...d, setProperty: (k: string, v: string) => { if (k === 'heldTextAt' && once) { once = false; throw new Error('quota'); } d.setProperty(k, v); } }; };
+  }],
+] as [string, (t: any) => void][]) {
+  const t = setup({ props: AI });
+  for (let i = 0; i < 17; i++) t.post({ ...form(`retry000${10 + i}`), form_name: 'estimate' });
+  t.ctx.settings_ = () => ({ after: 15, start: 24, end: 24, days: [], maxPerHour: 10 });
+  t.texts.length = 0;
+  breakIt(t);
+  t.ctx.nudgeUnclaimed();
+  const first = t.texts.length;
+  t.ctx.nudgeUnclaimed(); t.ctx.nudgeUnclaimed();
+  ok(first === 0 && t.texts.length === 2 && /^ECM: 7 more new leads/.test(t.texts[0].payload.Body) && !Object.keys(t.docProps).some((k) => k.startsWith('heldtext_')), `waiting text, ${label}: tried again 5 minutes later with the full count, sent once`);
+}
+{
+  const t = setup({ props: AI, ai: [says('Spam or vendor')] });
+  const real = t.ctx.UrlFetchApp.fetch;
+  t.ctx.settings_ = () => ({ after: 15, start: 0, end: 24, days: [1], maxPerHour: 10 });
+  t.ctx.UrlFetchApp.fetch = (u: string, o: any) => { t.ctx.nudgeUnclaimed(); return real(u, o); }; // the trigger fires mid label
+  t.post(form('latevendor', {}, minutesAgo(60)));
+  ok(t.mails.length === 0 && t.texts.length === 0, 'late vendor message, trigger fires while it is being labeled: no nudge, email or text');
+}
+{
+  const t = setup({ props: AI });
+  const real = t.ctx.PropertiesService.getDocumentProperties;
+  t.ctx.PropertiesService.getDocumentProperties = () => { const d = real(); return { ...d, setProperty: (k: string, v: string) => { d.setProperty(k, v); if (k.startsWith('pending_')) throw new Error('saved, then failed'); } }; };
+  t.post({ ...form('twice00001'), form_name: 'estimate' });
+  ok(t.mails.length === 4 && t.texts.length === 2 && !t.docProps.pending_twice00001, 'pending mark saved but reported as failed: alerted once, no mark left for the trigger');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nAll passed');

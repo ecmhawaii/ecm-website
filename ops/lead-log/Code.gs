@@ -225,7 +225,7 @@ function doPost(e) {
   if (!HOLDABLE[form]) {
     // Estimate and checklist requests: alert first, so neither a label nor a slow API can matter.
     try {
-      if (!tracked || takePending_(id)) alertLead_(id, lead.cells);
+      if (mayAlert_(id, tracked)) alertLead_(id, lead.cells);
     } finally {
       try { triage_(id, lead.cells); } catch (err) { /* the label is extra */ }
     }
@@ -233,7 +233,7 @@ function doPost(e) {
   }
   var spam = false;
   try { spam = triage_(id, lead.cells); } catch (err) { spam = false; }
-  if ((!tracked || takePending_(id)) && !spam) alertLead_(id, lead.cells);
+  if (mayAlert_(id, tracked) && !spam) alertLead_(id, lead.cells);
   return text_('ok');
 }
 
@@ -532,7 +532,7 @@ function parseTriage_(text) {
     var out = JSON.parse(block.text);
     if (typeof out.label !== 'string' || QUALITIES.indexOf(out.label) === -1) return { error: 'unexpected answer' };
     var reason = maskContact_(typeof out.reason === 'string' ? out.reason : '')
-      .replace(/https?:\/\/\S+|(?:[\w-]+\.)+[a-z]{2,}\b(?:\/\S*)?/gi, '[link]').replace(/\s+/g, ' ').trim().slice(0, 160);
+      .replace(/https?:\/\/\S+|(?:[\p{L}\p{N}_-]+\.)+\p{L}{2,}(?:\/\S*)?|(?<!\d)\d{1,3}(?:\.\d{1,3}){3}\S*/giu, '[link]').replace(/\s+/g, ' ').trim().slice(0, 160);
     return { label: out.label, reason: reason };
   } catch (err) {
     return { error: 'unexpected answer' };
@@ -586,6 +586,13 @@ function takePending_(id) {
   }
 }
 
+/** doPost's turn to alert? Yes when the lead could not be marked pending; any mark left is cleared. */
+function mayAlert_(id, tracked) {
+  if (tracked) return takePending_(id);
+  try { takePending_(id); } catch (err) { /* alert anyway */ }
+  return true;
+}
+
 /**
  * Claim emails, then texts. `cells` is header name -> value. Texts go out at any hour, and also
  * when the flood cap holds the emails or an email fails.
@@ -630,31 +637,36 @@ function textLead_(id, cells) {
 
 /**
  * Every 5 minutes, at any hour: one text for all leads held by textLead_ that are still New and
- * unclaimed. At most one an hour; leads held after it go in the next one.
+ * unclaimed. At most one an hour; leads held after it go in the next one. A lead stops being held
+ * only once Twilio accepts the text, so a failure is tried again on the next run.
  */
 function sendHeldTexts_(values, c) {
   if (!smsConfig_()) return;
-  var held = {}, count = 0;
+  var dp = PropertiesService.getDocumentProperties();
+  var ids = [], count = 0, before = '';
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    var dp = PropertiesService.getDocumentProperties();
     var all = dp.getProperties();
-    var keys = Object.keys(all).filter(function (k) { return k.indexOf('heldtext_') === 0; });
-    if (!keys.length || Date.now() - Number(all.heldTextAt || 0) < 3600000) return;
-    keys.forEach(function (k) { held[k.slice(9)] = true; });
-    for (var i = 1; i < values.length; i++) {
+    before = all.heldTextAt || '';
+    if (Date.now() - Number(before || 0) < 3600000) return;
+    for (var i = 1; i < values.length; i++) { // a row logged after `values` was read waits for the next run
       var v = values[i];
       var id = String(v[c['Netlify ID'] - 1]);
-      if (!held[id]) continue;
-      dp.deleteProperty('heldtext_' + id); // a row logged after `values` was read waits for the next run
+      if (!all['heldtext_' + id]) continue;
+      ids.push(id);
       if (v[c['Status'] - 1] === 'New' && !v[c['Owner'] - 1] && !isHeld_(v, c)) count++;
     }
-    if (count) dp.setProperty('heldTextAt', String(Date.now()));
+    if (!ids.length) return;
+    if (count) dp.setProperty('heldTextAt', String(Date.now())); // first, so two runs never both send
   } finally {
     lock.releaseLock();
   }
-  if (count) sendTextBody_('ECM: ' + count + ' more new ' + (count === 1 ? 'lead is' : 'leads are') + ' waiting in the lead log');
+  if (count && !sendTextBody_('ECM: ' + count + ' more new ' + (count === 1 ? 'lead is' : 'leads are') + ' waiting in the lead log')) {
+    dp.setProperty('heldTextAt', before || '0');
+    return;
+  }
+  ids.forEach(function (id) { try { dp.deleteProperty('heldtext_' + id); } catch (err) { /* counted again next time */ } });
 }
 
 /**
@@ -693,13 +705,13 @@ function sendTexts_(cells) {
   sendTextBody_('ECM new lead: ' + (who || 'no name given'));
 }
 
-/** One text to every alert phone, ending with the Tracker link. */
+/** One text to every alert phone, ending with the Tracker link. True when Twilio accepts any of them. */
 function sendTextBody_(line) {
   try {
     var cfg = smsConfig_();
-    if (!cfg) return;
+    if (!cfg) return false;
     var body = line + '\n' + trackerUrl_();
-    UrlFetchApp.fetchAll(cfg.phones.map(function (to) {
+    return UrlFetchApp.fetchAll(cfg.phones.map(function (to) {
       return {
         url: 'https://api.twilio.com/2010-04-01/Accounts/' + cfg.account + '/Messages.json',
         method: 'post',
@@ -707,8 +719,10 @@ function sendTextBody_(line) {
         payload: { To: to, MessagingServiceSid: cfg.service, Body: body },
         muteHttpExceptions: true,
       };
-    }));
-  } catch (err) { /* never logged */ }
+    })).some(function (res) { return res.getResponseCode() >= 200 && res.getResponseCode() < 300; });
+  } catch (err) {
+    return false; // never logged
+  }
 }
 
 /** Pure: form text for a text message. No dots, slashes or colons, so it can never carry a link. */
@@ -1013,6 +1027,7 @@ function nudgeUnclaimed() {
     var received = v[c['Received (HST)'] - 1];
     if (!id || v[c['Status'] - 1] !== 'New' || v[c['Owner'] - 1] || !(received instanceof Date) || received.getTime() > cutoff) continue;
     if (isHeld_(v, c) || justSent[id]) continue;
+    if (docProps.getProperty('pending_' + id)) continue; // still being labeled, or sent by the next run
     if (docProps.getProperty('nudged_' + id)) continue;
     // Marked only when the emails went out (the flood cap can hold them back; the next run retries).
     if (sendClaimEmails_(id, firstName_(v[c['Name'] - 1]), v[c['Project type'] - 1], v[c['Lead type'] - 1], v[c['Island'] - 1], 'Still unclaimed')) {

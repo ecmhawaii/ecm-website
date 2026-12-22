@@ -63,7 +63,7 @@ Files: `Code.gs` (the script), `appsscript.json` (time zone Pacific/Honolulu, V8
    2. Set Execute as to **Me** (the owner) and Who has access to **Anyone**.
    3. Click Deploy and copy the web app URL (it ends in `/exec`).
 6. **Add the triggers.** Run `setupTriggers` once. This adds:
-   - `nudgeUnclaimed`: every 5 minutes (nudges only on response days, 7:00 to 19:00; at any hour it also sends new lead alerts that were cut off)
+   - `nudgeUnclaimed`: every 5 minutes (nudges only on response days, 7:00 to 19:00; at any hour it also sends new lead alerts that were cut off and the "more leads are waiting" text)
    - `dailyDigest`: daily, 07:00 Hawaii time (it does nothing outside response days)
    - `weeklySummary`: Mondays, 07:00 Hawaii time
 
@@ -226,7 +226,7 @@ Permission names, from Twilio's "Restricted API Keys Permissions: Voice" list (r
 
 **Update of 2026-12-21 (AI triage and text alerts).** The code is safe to paste first: triage and texts each stay off until their Script Properties exist.
 
-Before turning triage on: Jesse's OK to send lead messages to the Claude API, and the privacy policy updated to name it.
+Before adding the API key: the privacy policy line that names the AI provider must be live on the site.
 
 1. Paste the new code and redeploy (steps above).
 2. Run `setupSheet` once. It adds **Lead quality** and **Reason** at the end of the Leads tab (columns AA and AB on a sheet with the standard 26 columns). Nothing moves.
