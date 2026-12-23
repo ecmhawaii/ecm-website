@@ -36,7 +36,7 @@ ECM's own job photos, copied from the live builder site by the PM with Ellard's 
 | projects/acs-hope-lodge-sign.jpg | American Cancer Society Hope Lodge | ECM job |
 | projects/acs-hope-lodge-ceiling-repair-1.jpg, -2.jpg | Hope Lodge interior restoration and ceiling work | ECM job (grouping per live site order) |
 | projects/acs-hope-lodge-pergola-2.jpg | Hope Lodge aluminum pergola system | ECM job (grouping per live site order). The install photo acs-hope-lodge-pergola-1.jpg was removed from the site and deleted from the repo 2026-11-25 (Ellard) |
-| projects/concrete-walkway-1.jpg, -2.jpg, -3.jpg | Concrete walkway in a garden courtyard | ECM job, which project unconfirmed |
+| projects/concrete-walkway-1.jpg, -2.jpg | Concrete walkway in a garden courtyard | ECM job, which project unconfirmed |
 | projects/bamboo-floor-before.jpg, bamboo-floor-after.jpg | Bamboo floor remodel, Kaneohe residence | ECM job, before and after |
 | projects/bamboo-floor-after-aligned.jpg | Same job. Made 2026-11-25 from bamboo-floor-after.jpg so it lines up with the before photo: Pillow LANCZOS resize x1.46 to 1775x3153, crop box (507, 105, 1723, 2265), JPEG quality 85, progressive, no EXIF (Ellard approved the PM preview) | ECM job, after. Used only as the "after" in the bamboo compare slider |
 | projects/driveway-salt-lake-before.jpg, driveway-salt-lake-during.jpg | Concrete driveway and walkway, Salt Lake residence | ECM job, before and during |
@@ -63,7 +63,7 @@ All through Astro's Image component (resized, WebP). Slot names are in `src/cont
 | projects/bamboo-floor-after-aligned.jpg | bambooAfterAligned | /portfolio compare slider ("after") only |
 | projects/driveway-salt-lake-before.jpg, driveway-salt-lake-during.jpg | drivewayBefore, drivewayDuring | before: registered, not placed (the slider uses the aligned copy); during: /portfolio compare slider and the home slider |
 | projects/driveway-salt-lake-before-aligned.jpg | drivewayBeforeAligned | /portfolio compare slider ("before") only |
-| projects/concrete-walkway-1.jpg, -2.jpg, -3.jpg | walk1, walk2 | walk2: Concrete walkway portfolio card cover (since 2026-11-25), its gallery and the home slider ("From the job site"); walk1: its gallery. concrete-walkway-3.jpg is NOT USED anywhere (not registered in images.ts) because two crew faces are clearly readable (Ellard, 2026-11-25) |
+| projects/concrete-walkway-1.jpg, -2.jpg | walk1, walk2 | walk2: Concrete walkway portfolio card cover (since 2026-11-25), its gallery and the home slider ("From the job site"); walk1: its gallery. A third photo was never used and was deleted from the repo 2026-12-22 (Ellard) because two crew faces are clearly readable |
 | projects/longs-drip-edge-before.jpg, -after.jpg | longsBefore, longsAfter | /portfolio gallery. Since 2026-11-25 no longer in the home slider |
 | projects/longs-drip-edge-1.jpg, -3.jpg | longs1, longsSign | /portfolio gallery |
 | projects/longs-drip-edge-2.jpg | longsStore | Longs Drugs portfolio card cover. Not a home featured card since 2026-11-27; its edited copy is the home Commercial service image and the Commercial service card |
