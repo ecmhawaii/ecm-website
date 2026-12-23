@@ -4,6 +4,7 @@
 // Submit goes to /thank-you?form=checklist&c=<slug>, which links the checklist.
 import Draft from './Draft.astro';
 import FormAgreement from './FormAgreement.astro';
+import PrivacyNotice from './PrivacyNotice.astro';
 import { checklistForSource, checklistUi as u } from '../content/checklists';
 import { estimate, ui } from '../content/site';
 import { shown } from '../lib/draft';
@@ -19,6 +20,7 @@ const id = (s: string) => `cl-${s}`;
         <h2 id={id('h')} class="checklist-offer-h">{cl.offerHeading}</h2>
         <p>{cl.offerText}</p>
         <p class="hint">{ui.requiredNote}</p>
+        <PrivacyNotice />
         <form
           class="form checklist-form"
           name={u.formName}

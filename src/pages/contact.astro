@@ -7,6 +7,7 @@ import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
 import Phone from '../components/Phone.astro';
 import FormAgreement from '../components/FormAgreement.astro';
+import PrivacyNotice from '../components/PrivacyNotice.astro';
 import { business, contact as c, ui, siteVisitCopy } from '../content/site';
 import Draft from '../components/Draft.astro';
 import { shown } from '../lib/draft';
@@ -32,6 +33,7 @@ const f = c.fields;
       <div class="contact-option contact-message">
         <h2 id="contact-message-h" class="contact-h">{c.messageHeading}</h2>
         <p>{c.messageLine}</p>
+        <PrivacyNotice />
         <p class="form-note">{ui.requiredNote}</p>
         <form
           class="form"
