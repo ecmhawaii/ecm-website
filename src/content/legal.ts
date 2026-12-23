@@ -84,7 +84,7 @@ export const privacyPage = { id: 'privacy-page', confirm: true,
       heading: 'Service providers',
       paragraphs: [
         'ECM uses Netlify for website hosting, form processing, submission storage and submission emails. Google stores selected submissions in a team spreadsheet and sends lead alerts. ECM also receives submissions through its email service. We plan to use Twilio for text messages. These providers receive information to provide the services described here.',
-        'Calls to our sales line run through Twilio: if no one answers, we log your phone number, and a voicemail you leave is recorded and transcribed by Twilio so we can call you back.',
+        'Calls to our sales line run through Twilio. We log your phone number, the time and length of the call, and who answered. If no one answers, a voicemail you leave is recorded and transcribed by Twilio so we can call you back.',
         'We use an AI service from Anthropic to help sort estimate, contact and checklist requests. It receives your message or request details, project type, island, how you heard about us and the page you wrote from. We do not send it the name, phone number or email you enter in those fields.',
       ],
     },
