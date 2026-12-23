@@ -754,6 +754,7 @@ html { scroll-padding-bottom: 96px; }
 
 /* Privacy and terms; consent lines under the forms */
 .legal section + section { margin-top: 28px; }
+.privacy-notice { margin: 0 0 16px; font-size: 0.95rem; color: var(--ink-2); }
 .legal-updated { color: var(--ink-2); font-size: 0.95rem; }
 .draft-callout { border-color: #c99a00; }
 .draft-callout p { margin: 0; }

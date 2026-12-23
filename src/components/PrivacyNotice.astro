@@ -1,0 +1,11 @@
+---
+// Temporary "We updated our Privacy Policy" line (approved by Ellard 2026-12-22): top of /privacy
+// and above the estimate, contact and checklist forms. Up for 30 days. Builds after LAST_DAY
+// (Hawaii date) leave it out, so the first deploy from January 22, 2027 takes it off the site.
+// After that, delete this file, its four uses and .privacy-notice in global.css.
+import { inlineLinks } from '../lib/inline-links';
+const TEXT = 'We updated our [Privacy Policy](/privacy) on December 22, 2026.';
+const LAST_DAY = '2027-01-21';
+const today = new Date(Date.now() - 10 * 3600000).toISOString().slice(0, 10); // HST is UTC-10 all year
+---
+{today <= LAST_DAY && <p class="privacy-notice" set:html={inlineLinks(TEXT)} />}

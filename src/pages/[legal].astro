@@ -3,6 +3,7 @@
 // "Draft for review" header, left out of production builds until confirmed.
 import Base from '../layouts/Base.astro';
 import PageHead from '../components/PageHead.astro';
+import PrivacyNotice from '../components/PrivacyNotice.astro';
 import { legalPages, legalUi } from '../content/legal';
 import { shown, draftBadge } from '../lib/draft';
 import { inlineLinks } from '../lib/inline-links';
@@ -22,6 +23,7 @@ const isDraft = draftBadge(page);
           <p><span class="draft-tag">{legalUi.draftHeader}</span> {legalUi.draftNote}</p>
         </div>
       )}
+      {page.path === '/privacy' && <PrivacyNotice />}
       {page.effectiveDate && <p class="legal-updated"><time datetime={page.effectiveDateISO || undefined}>{legalUi.effectiveLabel}: {page.effectiveDate}</time></p>}
       <p class="legal-updated"><time datetime={page.updatedISO}>{legalUi.updatedLabel}: {page.updated}</time></p>
       {page.sections.map((sec) => (

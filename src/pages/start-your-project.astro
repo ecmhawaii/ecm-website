@@ -7,6 +7,7 @@ import Reviews from '../components/Reviews.astro';
 import Phone from '../components/Phone.astro';
 import Draft from '../components/Draft.astro';
 import FormAgreement from '../components/FormAgreement.astro';
+import PrivacyNotice from '../components/PrivacyNotice.astro';
 import { smsConsent, privacyPage, termsPage, formAgreement } from '../content/legal';
 import { shown } from '../lib/draft';
 import { estimate as e, ui, business, slots, siteVisitCopy } from '../content/site';
@@ -19,6 +20,7 @@ const total = 6;
   </PageHead>
   <section class="section">
     <div class="container form-wrap">
+      <PrivacyNotice />
       <form
         class="form estimate-form"
         name={e.formName}
