@@ -1,5 +1,5 @@
 ---
-// Shared body for the four service pages.
+// Shared body for the service pages.
 import Base from '../layouts/Base.astro';
 import PageHead from './PageHead.astro';
 import CredentialsStrip from './CredentialsStrip.astro';
@@ -10,6 +10,7 @@ import Financing from './Financing.astro';
 import Faq from './Faq.astro';
 import EstimateBand from './EstimateBand.astro';
 import EstimateButton from './EstimateButton.astro';
+import SectionLinks from './SectionLinks.astro';
 import RelatedGuide from './RelatedGuide.astro';
 import ChecklistOffer from './ChecklistOffer.astro';
 import Phone from './Phone.astro';
@@ -46,11 +47,26 @@ const crumbs = [
           <h2 id={`${sec.id}-h`} data-reveal>{sec.heading}</h2>
           {sec.text && <p data-reveal>{sec.text}</p>}
           {sec.list && <ul class="check-list" data-stagger>{sec.list.map((li) => <li>{li}</li>)}</ul>}
+          {!sec.photos && <SectionLinks links={sec.links} />}
           <RelatedGuide page={s.key} section={sec.id} />
-          <EstimateButton />
+          {!sec.photos && <EstimateButton />}
         </div>
         {sec.image && <div class="split-media"><PhotoSlot image={sec.image} ratio="photo" sizes="(min-width: 960px) 50vw, 100vw" /></div>}
       </div>
+      {sec.photos && (
+        <div class="container section-photos">
+          <ul class="gallery-grid">
+            {sec.photos.map((p) => (
+              <li>
+                <PhotoSlot image={p.image} ratio="square" quality={52} sizes="(min-width: 1200px) 282px, (min-width: 960px) 25vw, calc(50vw - 23px)" widths={[240, 360, 540, 720]} />
+                <p class="gallery-caption">{p.caption}</p>
+              </li>
+            ))}
+          </ul>
+          <SectionLinks links={sec.links} />
+          <EstimateButton />
+        </div>
+      )}
     </section>
   ))}
 

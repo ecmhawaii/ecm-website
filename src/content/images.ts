@@ -116,6 +116,9 @@ export const logo = { src: ecmLogo, alt: 'Elite Construction Management logo' };
 // (site.ts homeCover), so the home page never shows the same photo twice.
 const HERO_SRC = hawaiiIslandNewHomeExterior1Edit;
 export const hero = { src: HERO_SRC, alt: 'New single family home built by Elite Construction Management on the Big Island', placeholder: false };
+// WebP quality of the hero, shared by Hero.astro and its preload in Base.astro. If the two differ,
+// the photo downloads twice. 44 since 2026-12-23 (was 56): no visible change under the overlay.
+export const heroQuality = 44;
 // Share card (og:image, 1200x630) on every page. Kept on the sharp 2400px exterior-2-edit when the
 // hero moved to the 922px photo (2026-12-14), so the share image is never stretched.
 export const share = { src: hawaiiIslandNewHomeExterior2Edit, alt: 'New single family home built by Elite Construction Management on the Big Island' };

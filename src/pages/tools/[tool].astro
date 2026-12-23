@@ -20,6 +20,8 @@ const links = Object.fromEntries(Object.entries(r.matchByType).map(([type, m]) =
   const cl = checklists.find((c) => c.slug === m.checklist);
   return [type, { guideHref: m.href, guideLabel: titleFor(m.href), checklistHref: cl && shown(cl) ? `/checklists/${cl.slug}` : '', checklistLabel: cl ? cl.title : '' }];
 }));
+// Default text and address until the script fills in the match: the same "Other" entry it falls back to.
+const fallback = links.Other;
 const params = Object.fromEntries(r.questions.filter((q) => q.param).map((q) => [q.name, q.param]));
 ---
 <Base title={r.title} description={r.description} noindex={isDraft} crumbs={[{ name: r.h1, path: r.path }]}>
@@ -52,8 +54,8 @@ const params = Object.fromEntries(r.questions.filter((q) => q.param).map((q) => 
         <p data-result-text></p>
         <h3 class="card-title">{r.nextHeading}</h3>
         <ul class="readiness-next">
-          <li>{r.guideLead} <a href="/guides" data-guide-link></a></li>
-          <li data-checklist-item>{r.checklistLead} <a href="/guides" data-checklist-link></a></li>
+          <li>{r.guideLead} <a href={fallback.guideHref} data-guide-link>{fallback.guideLabel}</a></li>
+          <li data-checklist-item>{r.checklistLead} <a href={fallback.checklistHref || '/guides'} data-checklist-link>{fallback.checklistLabel}</a></li>
         </ul>
         <p class="btn-row btn-row-left">
           <a class="btn btn-lg btn-arrow" href="/start-your-project" data-estimate-link>{r.estimateButton}</a>

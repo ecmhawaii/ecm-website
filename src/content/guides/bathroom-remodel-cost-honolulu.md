@@ -85,7 +85,7 @@ When you compare bids, check that each one covers the same things: demolition, p
 
 ## How ECM can help
 
-Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building. ECM is based in Kapolei, is veteran owned, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
+Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building. ECM is based in Kapolei, is veteran owned, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. See what a [bathroom remodel on Oahu](/bathroom-remodel-oahu) with ECM can include. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
 
 ## FAQ
 
@@ -129,7 +129,7 @@ All sources checked November 22, 2026.
 6. City and County of Honolulu DPP, building permit requirements page (page last modified January 30, 2025). <https://www.honolulu.gov/dpp/permitting/building-permits-home/building-permit-requriements/>
 7. City and County of Honolulu DPP, Building Permit Frequently Asked Questions. <https://www.honolulu.gov/dpp/permitting/building-permits-home/bp-faq/>
 8. US Environmental Protection Agency, Lead Renovation, Repair and Painting Program, page last updated November 12, 2026. <https://www.epa.gov/lead/lead-renovation-repair-and-painting-program>
-9. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/05/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
+9. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/04/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
 10. Hawaii DCCA, Hire a Licensed Contractor. <https://cca.hawaii.gov/?p=9119>
 11. Hawaii DCCA, Regulated Industries Complaints Office, Hire a Licensed Contractor brochure (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/04/CLB-260123-Hire-a-Licensed-Contractor.pdf>
 12. Hawaii Administrative Rules, section 16-77-80. <https://www.law.cornell.edu/regulations/hawaii/Haw-Code-R-SS-16-77-80>

@@ -301,6 +301,7 @@ export const services = {
       name: 'Remodels',
       text: 'Kitchens, bathrooms and whole home remodels, scoped clearly before work starts.',
       href: '/remodeling',
+      more: { href: '/bathroom-remodel-oahu', label: 'Bathroom remodels on Oahu' },
     },
     {
       id: 'commercial',
@@ -336,7 +337,17 @@ export const services = {
   relatedLabel: 'Recent projects',
 };
 
-export type ServiceSection = { id: string; heading: string; text?: string; list?: string[]; image?: string };
+export type ServiceSection = {
+  id: string;
+  heading: string;
+  text?: string;
+  list?: string[];
+  image?: string;
+  /** Captioned photos under the section text (slots in images.ts). */
+  photos?: Array<{ image: string; caption: string }>;
+  /** Links to other pages of this site, shown under the text. */
+  links?: Array<{ href: string; label: string }>;
+};
 export type ServicePage = {
   key: string;
   path: string;
@@ -352,7 +363,7 @@ export const serviceDetail: Record<string, ServicePage> = {
   adu: {
     key: 'adu',
     path: '/adu-oahu',
-    title: 'ADU and Ohana Unit Builder on Oahu | Elite Construction Management',
+    title: 'ADU and Ohana Unit Builder on Oahu',
     description:
       'ADUs, ohana units and additions built by Elite Construction Management, a licensed Hawaii general contractor based in Kapolei. Request an estimate.',
     h1: 'ADU and ohana unit builder on Oahu',
@@ -382,12 +393,26 @@ export const serviceDetail: Record<string, ServicePage> = {
         heading: 'Additions',
         text: 'An addition extends the home you already have, for example a new bedroom, a bathroom or a larger living area. The work ties new foundation, framing, roofing, plumbing and electrical into the existing house.',
       },
+      {
+        // Facts and photos from the Waianae project card (projects.cards) only. Wording: "second
+        // unit", never ADU or ohana unit (see SOURCES.md).
+        id: 'waianae-second-unit',
+        heading: 'Example: a Waianae addition with a second unit',
+        text: 'This project was a gut remodel of an older home in Waianae plus a new addition with a second unit. The work included a new kitchen, new bathrooms and a kitchenette in the second unit. The photo at the top of this page shows the same addition during construction.',
+        photos: [
+          { image: 'waianae-remodel-exterior-before-1', caption: 'The home before' },
+          { image: 'waianae-addition-framing-1', caption: 'Addition framing' },
+          { image: 'waianae-addition-house-wrap', caption: 'Addition wrapped' },
+          { image: 'waianae-second-unit-kitchenette-1', caption: 'Second unit kitchenette' },
+        ],
+        links: [{ href: '/portfolio#waianae-remodel-addition', label: 'See the Waianae remodel and addition' }],
+      },
     ],
   },
   customHomes: {
     key: 'customHomes',
     path: '/custom-homes',
-    title: 'Custom Home Builders on Oahu and the Big Island | Elite Construction Management',
+    title: 'Custom Home Builders on Oahu and the Big Island',
     description:
       'Custom homes and new construction by Elite Construction Management, a licensed general contractor based in Kapolei, Hawaii. Request an estimate.',
     h1: 'Custom home builder in Hawaii',
@@ -414,7 +439,7 @@ export const serviceDetail: Record<string, ServicePage> = {
   remodeling: {
     key: 'remodeling',
     path: '/remodeling',
-    title: 'Kitchen, Bathroom and Home Remodeling on Oahu | Elite Construction Management',
+    title: 'Kitchen, Bathroom and Home Remodeling on Oahu',
     description:
       'Kitchen, bathroom and whole home remodels by Elite Construction Management, a licensed Hawaii general contractor based in Kapolei. Request an estimate.',
     h1: 'Home remodeling on Oahu: kitchens, bathrooms and whole homes',
@@ -434,6 +459,7 @@ export const serviceDetail: Record<string, ServicePage> = {
         heading: 'Bathroom remodels',
         image: 'bathroom',
         text: 'A bathroom remodel can be new fixtures and tile or a full rebuild down to the framing. The work can include demolition, plumbing and electrical by licensed subcontractors, waterproofing, tile, vanities, fixtures and finishes.',
+        links: [{ href: '/bathroom-remodel-oahu', label: 'Bathroom remodels on Oahu' }],
       },
       {
         id: 'whole-home',
@@ -442,10 +468,73 @@ export const serviceDetail: Record<string, ServicePage> = {
       },
     ],
   },
+  // 2026-12-23: the one bathroom page. No pages for single neighborhoods (Ellard).
+  bathroom: {
+    key: 'bathroom',
+    path: '/bathroom-remodel-oahu',
+    title: 'Bathroom Remodel Contractor on Oahu',
+    description:
+      'Bathroom remodels in Honolulu and across Oahu by a licensed Hawaii general contractor based in Kapolei. See finished bathrooms and request an estimate.',
+    h1: 'Bathroom remodel contractor on Oahu',
+    intro: [
+      'We remodel bathrooms in Honolulu and across Oahu, scoped clearly before work starts. The job can be new fixtures and tile, or a full rebuild down to the framing.',
+      'Elite Construction Management is a licensed Hawaii general contractor based in Kapolei, license CT-37929, Class B General Building.',
+    ],
+    image: 'bathroom',
+    sections: [
+      {
+        id: 'recent-bathrooms',
+        heading: 'Bathrooms we have remodeled on Oahu',
+        text: 'The Waianae photos come from a gut remodel of an older home, and the first one shows an original bathroom before the work. The Mililani photos come from a home remodel with a new kitchen and bathrooms.',
+        photos: [
+          { image: 'waianae-bathroom-before-1', caption: 'Waianae, before' },
+          { image: 'waianae-shower-after', caption: 'Waianae, after' },
+          { image: 'mililani-bathroom-1', caption: 'Mililani, shower and vanity' },
+          { image: 'mililani-bathroom-2', caption: 'Mililani, tub and shower' },
+        ],
+        links: [
+          { href: '/portfolio#waianae-remodel-addition', label: 'See the Waianae project' },
+          { href: '/portfolio#mililani-remodel', label: 'See the Mililani project' },
+        ],
+      },
+      {
+        id: 'what-the-work-includes',
+        heading: 'What a bathroom remodel can include',
+        list: [
+          'Talking through how you use the room and what you want to change.',
+          'Permit applications and plan review when the job needs them.',
+          'Demolition of old tile, fixtures and finishes.',
+          'Framing changes or repairs once the walls are open.',
+          'Plumbing and electrical by licensed subcontractors.',
+          'Waterproofing in the shower and tub area.',
+          'Tile, tub or shower, vanity, counter and fixtures.',
+          'Flooring, paint and finishes.',
+          'Inspections through final when there is a permit.',
+        ],
+      },
+      {
+        id: 'licensed-trades',
+        heading: 'Licensed plumbing and electrical',
+        text: 'A bathroom fits plumbing, electrical, waterproofing and tile into one small room, so the order of the work matters. Plumbing and electrical are done by licensed subcontractors. We manage the permits, subs and inspections, and you get regular updates.',
+      },
+      {
+        id: 'before-you-ask',
+        heading: 'What to decide before you ask for an estimate',
+        text: 'You do not need every answer. These are the choices that change the scope the most.',
+        list: [
+          'Keep the tub, or change it to a shower.',
+          'Keep the toilet, sink and shower where they are, or move them. Moving them adds plumbing work.',
+          'Remodel one bathroom, or more than one at the same time.',
+          'Which bathroom you will use while the work is going on.',
+          'House or condo. A condo association may have its own rules for work inside a unit.',
+        ],
+      },
+    ],
+  },
   commercial: {
     key: 'commercial',
     path: '/commercial-tenant-improvements',
-    title: 'Commercial Tenant Improvement Contractor in Hawaii | Elite Construction Management',
+    title: 'Commercial Tenant Improvement Contractor in Hawaii',
     description:
       'Commercial build outs and tenant improvements for retail, office and other commercial spaces. Licensed Hawaii general contractor CT-37929 in Kapolei.',
     h1: 'Commercial tenant improvement contractor',
@@ -851,6 +940,7 @@ export const draftPaths = [
 // the estimate form. Links only render when the guide is final.
 export const relatedGuides: Record<string, { slug: string; afterSection?: string }> = {
   remodeling: { slug: 'bathroom-remodel-cost-honolulu', afterSection: 'bathrooms' },
+  bathroom: { slug: 'bathroom-remodel-cost-honolulu', afterSection: 'before-you-ask' },
   customHomes: { slug: 'cost-to-build-a-house-in-hawaii', afterSection: 'what-it-involves' },
   // /adu-oahu is the service page; the guide is the information page. They link to each other.
   adu: { slug: 'adu-ohana-unit-rules-oahu', afterSection: 'what-it-involves' },
@@ -883,6 +973,10 @@ const Q = {
   veteran: { q: 'Are you veteran owned?', a: 'Yes. Elite Construction Management is veteran owned. Owner Jesse Alverio is a veteran.' },
   permitsSubs: { q: 'Do you manage permits, subs and inspections?', a: 'Yes. We manage permits, subs and inspections through to move in.' },
   remodels: { q: 'Do you remodel kitchens and bathrooms?', a: 'Yes. We do kitchen, bathroom and whole home remodels, scoped clearly before work starts.' },
+  // /bathroom-remodel-oahu (2026-12-23), built from the confirmed facts above.
+  bathHonolulu: { q: 'Do you remodel bathrooms in Honolulu?', a: 'Yes. We are based in Kapolei and work across Oahu, including Honolulu.' },
+  bathCost: { q: 'How much does a bathroom remodel cost in Honolulu?', a: 'It depends on the size of the room, the finishes you choose and whether the plumbing moves. Our guide to bathroom remodel cost in Honolulu lists published figures with their sources. For your own bathroom, request an estimate.' },
+  bathPermits: { q: 'Do you handle the permits and inspections?', a: 'Yes. We manage permits, subs and inspections.' },
 };
 
 export const faqs: Record<string, Array<{ q: string; a: string }>> = {
@@ -891,6 +985,7 @@ export const faqs: Record<string, Array<{ q: string; a: string }>> = {
   adu: [Q.adus, Q.plans, Q.islands, Q.callback],
   customHomes: [Q.plans, Q.permitsSubs, Q.trades, Q.islands],
   remodeling: [Q.remodels, Q.smallJobs, Q.trades, Q.estimate],
+  bathroom: [Q.bathHonolulu, Q.bathCost, Q.trades, Q.bathPermits, Q.smallJobs, Q.estimate],
   commercial: [Q.commercial, Q.licensed, Q.islands, Q.trades],
   // Final guides take their FAQ from the ## FAQ section of their Markdown file.
 };
@@ -900,5 +995,6 @@ export const guideContent: Record<string, Array<{ heading: string; text: string;
   adu: [],
   customHomes: [],
   remodeling: [],
+  bathroom: [],
   commercial: [],
 };
