@@ -99,7 +99,7 @@ Yes. Each county writes its own rules.
 
 ## How ECM can help
 
-Elite Construction Management (ECM) is a licensed Hawaii general contractor, license BC-37929, Class B General Building. ECM is veteran owned, Native Hawaiian owned and family operated, based in Kapolei, and serves Oahu, Maui and Hawaii Island. ECM builds new homes, [ADUs and additions](/adu-oahu), remodels, and commercial tenant improvements, and runs the job from first walkthrough to final inspection. Plumbing and electrical are done by licensed subcontractors. Call {SITE_PHONE}. ECM replies within one business day.
+Elite Construction Management (ECM) is a licensed Hawaii general contractor, Contractor License CT-37929, License Type BC-37929, Class B General Building. ECM is veteran owned, Native Hawaiian owned and family operated, based in Kapolei, and serves Oahu, Maui and Hawaii Island. ECM builds new homes, [ADUs and additions](/adu-oahu), remodels, and commercial tenant improvements, and runs the job from first walkthrough to final inspection. Plumbing and electrical are done by licensed subcontractors. Call {SITE_PHONE}. ECM replies within one business day.
 
 ## FAQ
 
