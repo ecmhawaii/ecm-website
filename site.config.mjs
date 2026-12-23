@@ -13,3 +13,7 @@ export const SITE_NOINDEX = false;
 // While it is '', neither page shows a date line, a production build prints a warning and
 // check:launch reports it. One value for both pages: src/content/legal.ts reads it.
 export const LEGAL_EFFECTIVE_DATE = '2026-12-14';
+
+// Effective date of the privacy policy alone, when it changes after launch (the terms keep the date
+// above). Set it to the day the change goes live.
+export const PRIVACY_EFFECTIVE_DATE = '2026-12-22';
