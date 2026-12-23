@@ -8,7 +8,7 @@
 // - The text block fades up together in CSS (data-hero-in, see global.css): one 420ms fade
 //   with a 40ms stagger, no JS needed. JS off or reduced motion: visible at once.
 import { Image, getImage } from 'astro:assets';
-import { hero } from '../content/images';
+import { hero, heroQuality } from '../content/images';
 import { business, ui } from '../content/site';
 import Phone from './Phone.astro';
 import CredentialsStrip from './CredentialsStrip.astro';
@@ -24,7 +24,7 @@ const blur = await getImage({ src: hero.src, width: 32, format: 'webp', quality:
       width={1920}
       widths={[640, 800, 960, 1280, 1600, 1920]}
       sizes="100vw"
-      quality={56}
+      quality={heroQuality}
       format="webp"
       priority
       class="hero-img"

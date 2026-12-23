@@ -8,6 +8,7 @@
 //   - splits the HTML into body, FAQ and Sources (FAQ renders once, through the Faq component)
 //   - turns citation markers like [6] into superscript links to the matching source
 //   - gives each source an id (source-N) and adds rel="noopener" to external links
+//   - links each source by its name instead of its bare web address (same words, same order)
 //   - wraps tables in a horizontal scroll container (the table scrolls, not the page)
 // It throws (failing the build) instead of guessing if the structure is not as expected.
 import { business, guides as draftGuides, guidePath, guidesHub, guidesPublished } from '../content/site';
@@ -63,6 +64,15 @@ const sitePhone = (html: string) =>
 const externalRel = (html: string) =>
   html.replace(/<a href="(https?:\/\/[^"]+)"(?![^>]*\brel=)/g, '<a href="$1" rel="noopener"');
 
+/** "Name of source. <a href="U">U</a>" becomes "<a href="U">Name of source</a>." in every source. */
+function nameSourceLinks(ol: string, slug: string): string {
+  return ol.replace(/<li>([\s\S]*?)<\/li>/g, (_, inner: string) => {
+    const m = inner.trim().match(/^([^<]+?)\.\s*<a href="([^"]+)">([^<]+)<\/a>$/);
+    if (!m || decode(m[2]) !== decode(m[3])) fail(slug, `source is not "Name. <web address>": ${stripTags(inner).slice(0, 80)}`);
+    return `<li><a href="${m[2]}">${m[1]}</a>.</li>`;
+  });
+}
+
 function wrapTables(html: string): string {
   let out = '';
   let last = 0;
@@ -99,7 +109,7 @@ async function build(mod: MdModule): Promise<FinalGuide> {
   const olMatch = sources.match(/<ol>([\s\S]*?)<\/ol>/);
   if (!olMatch) fail(slug, 'no numbered list under Sources');
   let n = 0;
-  const olWithIds = olMatch[0].replace(/<li>/g, () => `<li id="source-${++n}">`);
+  const olWithIds = nameSourceLinks(olMatch[0], slug).replace(/<li>/g, () => `<li id="source-${++n}">`);
   const sourceCount = n;
   const sourcesHtml = externalRel(sources.replace(olMatch[0], olWithIds));
   const sourcesHeading = stripTags(sources.match(/<h2 id="sources">([\s\S]*?)<\/h2>/)![1]);

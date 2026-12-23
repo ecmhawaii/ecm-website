@@ -9,7 +9,7 @@ import { Image, getImage } from 'astro:assets';
 import { SITE, SITE_NOINDEX } from '../../site.config.mjs';
 import { business, nav, servicePages, ui } from '../content/site';
 import { publishedGuides } from '../lib/guides';
-import { logo, hero, share } from '../content/images';
+import { logo, hero, heroQuality, share } from '../content/images';
 import Phone from '../components/Phone.astro';
 import Draft from '../components/Draft.astro';
 import { legalPages } from '../content/legal';
@@ -39,7 +39,7 @@ const canonical = new URL(path, SITE).href;
 // Home only: preload the hero photo with the same srcset as Hero.astro, so its request starts
 // from the first bytes of <head> instead of waiting for the parser to reach <body>.
 const heroPreload = path === '/' && typeof hero.src !== 'string'
-  ? await getImage({ src: hero.src, width: 1920, widths: [640, 800, 960, 1280, 1600, 1920], format: 'webp', quality: 56 })
+  ? await getImage({ src: hero.src, width: 1920, widths: [640, 800, 960, 1280, 1600, 1920], format: 'webp', quality: heroQuality })
   : null;
 const og = await getImage({ src: share.src, width: 1200, height: 630, fit: 'cover', position: 'center', format: 'jpg', quality: 80 });
 const ogUrl = new URL(og.src, SITE).href;
