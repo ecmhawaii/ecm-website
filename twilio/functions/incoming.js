@@ -4,8 +4,10 @@
 // bridges the caller.
 // Agents come from the service's environment variables AGENT_1 to AGENT_4 (+1 and ten digits,
 // no spaces). An empty or malformed variable is skipped.
-// No phone numbers live in this code. Caller ID: <Dial> passes the caller's own number through
-// by default, so no callerId is set here.
+// No phone numbers live in this code. Caller ID: our phones show the sales line number the caller
+// dialed (To), saved in our contacts as ECM Sales. The caller's own number goes to /screen, which
+// reads it out, and /after-dial puts it in the lead log. If To is not a US number, no callerId is
+// set and the caller's number passes through as before.
 const AGENT_KEYS = ['AGENT_1', 'AGENT_2', 'AGENT_3', 'AGENT_4'];
 const E164_US = /^\+1\d{10}$/;
 
@@ -18,7 +20,11 @@ exports.handler = function (context, event, callback) {
     twiml.redirect({ method: 'POST' }, '/after-dial');
     return callback(null, twiml);
   }
-  const dial = twiml.dial({ timeout: 20, answerOnBridge: true, action: '/after-dial' });
-  for (const n of agents) dial.number({ url: '/screen' }, n);
+  const attrs = { timeout: 20, answerOnBridge: true, action: '/after-dial' };
+  const salesLine = String(event.To || '');
+  if (E164_US.test(salesLine)) attrs.callerId = salesLine;
+  const dial = twiml.dial(attrs);
+  const url = `/screen?caller_id=${encodeURIComponent(String(event.From || ''))}`;
+  for (const n of agents) dial.number({ url }, n);
   return callback(null, twiml);
 };

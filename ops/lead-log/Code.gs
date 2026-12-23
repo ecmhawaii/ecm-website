@@ -16,6 +16,8 @@
  *    Twilio when the event has none) stays a Missed call with no voicemail email. No email or
  *    cell ever holds a Twilio media link.
  *    Both email every teammate their Claim link with the details.
+ *    phone_answered (2026-12-22) adds an "Answered call" row (caller, time, who answered, length)
+ *    and emails every teammate, with no Claim link: whoever answered is the Owner. Never nudged.
  *  - doGet: the Claim page (first name, project type, Claim button). The button POSTs through
  *    google.script.run, so email scanners that prefetch links can never claim. Links are signed
  *    with an HMAC per lead per person. First claim wins.
@@ -75,7 +77,7 @@ var STATUSES = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Won',
 var ACTIVE = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Nurture'];
 var LEAD_FORMS = ['estimate', 'contact', 'checklist-request'];
 var TEAM = ['1', '2', '3', '4']; // TEAM_n_NAME and TEAM_n_EMAIL in Script Properties; unset people are skipped
-var PHONE_EVENTS = { phone_missed: 'Missed call', phone_voicemail: 'Voicemail' };
+var PHONE_EVENTS = { phone_missed: 'Missed call', phone_voicemail: 'Voicemail', phone_answered: 'Answered call' };
 var SILENT_MAX_SECONDS = 3; // a recording shorter than this with no usable transcript is a hang up
 var AUDIO_MAX_BYTES = 10 * 1024 * 1024;
 var AUDIO_FALLBACK = 'Audio could not be attached. It is saved in Twilio under Voice, Recordings.';
@@ -265,7 +267,8 @@ function phoneEvent_(payload) {
     if (voicemail.missed) { label = PHONE_EVENTS.phone_missed; voicemail = null; }
     else if (lookupFailed) voicemail.skipAudio = true; // same key and host: the audio would fail too
   }
-  var details = voicemail ? voicemail.details : [];
+  var answered = payload.event === 'phone_answered' ? answeredCall_(payload, received) : null;
+  var details = voicemail ? voicemail.details : answered ? answered.details : [];
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -289,6 +292,7 @@ function phoneEvent_(payload) {
         'Touches': 0,
         'Next touch': received,
       };
+      if (answered) Object.keys(answered.cells).forEach(function (h) { cells[h] = answered.cells[h]; });
       var width = sh.getLastColumn();
       var row = [];
       for (var i = 0; i < width; i++) row.push('');
@@ -305,6 +309,12 @@ function phoneEvent_(payload) {
   }
   var when = Utilities.formatDate(received, TZ, 'EEE MMM d, h:mm a');
   var extra = ['Caller: ' + (from || 'unknown'), 'Call time (HST): ' + when];
+  if (answered) {
+    // Not through the flood cap: a person pressed 1 on every one of these, and they must not use up
+    // the hourly allowance for new lead emails.
+    mailTeam_(label + ': ' + (from || 'Unknown caller'), extra.concat(answered.details, ['', 'Lead log: ' + SpreadsheetApp.getActive().getUrl()]).join('\n'));
+    return text_('ok');
+  }
   var attachments = [];
   if (voicemail) {
     extra.push(voicemail.transcriptLine);
@@ -314,6 +324,29 @@ function phoneEvent_(payload) {
   // Subject: "Missed call: <caller>" or "Voicemail: <caller>".
   sendClaimEmails_(sid, from || 'Unknown caller', '', '', '', label, extra, attachments);
   return text_('ok');
+}
+
+/**
+ * What a phone_answered event adds: the Details lines and the cells that differ from a missed call.
+ * payload.agent is the n of AGENT_n in Twilio, which must be the same person as TEAM_n here. The
+ * talk already happened, so the row starts as Contacted with one touch and no next touch, and
+ * stays out of the nudges and the digest's due and overdue lists.
+ */
+function answeredCall_(payload, received) {
+  var who = payload.agent ? person_(payload.agent) : null;
+  var s = payload.call_duration;
+  var length = typeof s !== 'number' ? 'unknown' : (s >= 60 ? Math.floor(s / 60) + ' min ' : '') + (s % 60) + ' sec';
+  return {
+    details: ['Answered by: ' + (who ? who.name : 'unknown'), 'Length: ' + length],
+    cells: {
+      'Owner': who ? safeCell_(who.name) : '',
+      'Status': 'Contacted',
+      'First contact at': received,
+      'Touches': 1,
+      'Last touch': received,
+      'Next touch': '',
+    },
+  };
 }
 
 /** Pure: true when the voicemail has a transcript worth showing. */
@@ -1025,6 +1058,7 @@ function nudgeUnclaimed() {
   var cutoff = Date.now() - settings.after * 60000;
   for (var i = 1; i < values.length; i++) {
     var v = values[i];
+    if (v[c['Lead type'] - 1] === PHONE_EVENTS.phone_answered) continue; // someone already talked to them
     var id = String(v[c['Netlify ID'] - 1]);
     var received = v[c['Received (HST)'] - 1];
     if (!id || v[c['Status'] - 1] !== 'New' || v[c['Owner'] - 1] || !(received instanceof Date) || received.getTime() > cutoff) continue;

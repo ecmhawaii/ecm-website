@@ -6,9 +6,9 @@ No phone numbers, keys or tokens belong in this folder. Agent numbers and the ke
 
 ## What it does
 
-1. A call to the sales line rings all four agents, Ellard, Bleys, Diego and Jesse, at the same time (`incoming`).
-2. Each phone that picks up hears "ECM website call. Press 1 to take it." (`screen`). A phone whose own voicemail answers never presses 1, so it can never take the call.
-3. The first person to press 1 gets the caller (`screen-result`). The other phones stop ringing.
+1. A call to the sales line rings all four agents, Ellard, Bleys, Diego and Jesse, at the same time (`incoming`). The phones show the sales line number, saved in contacts as ECM Sales, not the caller's number.
+2. Each phone that picks up hears "ECM website call from 8 0 8, 5 5 5, 0 1 0 0. Press 1 to take it." with the caller's number (`screen`). A withheld or non US number is said as "a blocked or international number". A phone whose own voicemail answers never presses 1, so it can never take the call.
+3. The first person to press 1 gets the caller (`screen-result`). The other phones stop ringing. When the call ends, it goes to the lead log as an "Answered call" row with the caller's number, the time, who answered and how long it lasted, and every teammate gets an email (`after-dial`). No nudges.
 4. If nobody presses 1 within 20 seconds, the caller hears the greeting and can leave a voicemail of up to 2 minutes (`after-dial`).
 5. Every missed call goes to the lead log right away as a "Missed call" row, and every lead log teammate gets an email (`after-dial`). From 2026-12-12 that is all four, Ellard, Bleys, Diego and Jesse, once `TEAM_4` is set in the lead log.
 6. When the voicemail is transcribed, the same row becomes "Voicemail" with the transcript and the Recording SID, and everyone gets a second email with the voicemail attached as an MP3 they can tap to play (`voicemail-done`, then the lead log).
@@ -36,7 +36,7 @@ Events go to the site's lead relay (`/api/lead-hook`). They are signed the same 
 
 ## Console steps for Ellard
 
-Do these in order. Menu names are from Twilio's console as of late 2026 and may be worded a little differently.
+New setup. For the service already running, use the dated updates below. Menu names are from Twilio's console as of late 2026 and may be worded a little differently.
 
 ### Twilio
 
@@ -66,6 +66,34 @@ Do these in order. Menu names are from Twilio's console as of late 2026 and may 
 21. Lead log: create the read only recordings key and add `TWILIO_ACCOUNT_SID`, `TWILIO_KEY_SID` and `TWILIO_KEY_SECRET`, following "Update of 2026-12-12" in `ops/lead-log/README.md`.
 22. Put the sales line number on the site: a Claude session sets `PHONE` in `src/content/site.ts` on a branch, and Ellard merges the pull request.
 
+### Update of 2026-12-22 (answered calls, then ECM Sales caller ID)
+
+Part A logs answered calls. Part B changes what our phones show. Do part A first and test it, because part B hides the caller's number on our phones.
+
+**Before starting.** The privacy policy says a caller's number is logged "if no one answers". Update that line first, because part A also logs answered calls.
+
+**Part A: log and email answered calls**
+
+1. Lead log: paste `ops/lead-log/Code.gs` and redeploy it, following "Updating the deployed code" in `ops/lead-log/README.md`. `setupSheet` is not needed.
+2. Lead log: in Script Properties, check that `TEAM_1` to `TEAM_4` are the same people, in the same order, as `AGENT_1` to `AGENT_4` in Twilio. The lead log names who answered by that number.
+3. Website: merge the pull request and wait for Netlify to publish it. The relay on the site rejects answered calls until then.
+4. Twilio > Settings > API keys: create a Restricted key named `ECM sales line who answered`, Region United States. Under Voice, tick only `/twilio/voice/calls/read`. Copy the secret straight into Bitwarden.
+5. Twilio > Functions and Assets > `ecm-sales-line` > Environment Variables: add `LOOKUP_KEY_SID` (starts with SK) and `LOOKUP_KEY_SECRET`.
+6. In the same service, replace the code of `/lead-event` with `functions/lead-event.js`, and of `/after-dial` with `functions/after-dial.js`. Save both.
+7. Click Deploy All.
+8. Do test plan steps 1 to 3, then steps 4 to 9. In step 3, the call where the caller hangs up first matters most: Twilio's docs do not say whether `/after-dial` runs then.
+
+**Part B: show ECM Sales and read out the caller's number**
+
+1. On each of the four phones, save the sales line number as a contact named ECM Sales.
+2. Replace the code of `/screen` with `functions/screen.js`, and of `/incoming` with `functions/incoming.js`. Save both.
+3. Click Deploy All.
+4. Do the test plan again, including step 13.
+
+From then on, calling back "ECM Sales" from a phone's recent calls rings the sales line, not the caller. Use the number in the email or the lead log.
+
+**To undo:** in the service, paste the previous version of the changed functions from git and click Deploy All. Part B can be undone on its own.
+
 ### Update of 2026-12-12 (for the service already deployed)
 
 1. In the `ecm-sales-line` service, open `/voicemail-done`, replace its code with `functions/voicemail-done.js`, and Save. The new version needs no Twilio credentials.
@@ -77,9 +105,9 @@ Do these in order. Menu names are from Twilio's console as of late 2026 and may 
 
 Use a fifth phone that is not one of the four agent phones.
 
-1. Call the sales line from the fifth phone. All four agent phones ring at once, showing the caller's number.
-2. Answer on one agent phone. You hear "ECM website call. Press 1 to take it." Press 1. You are connected, and the other three phones stop ringing.
-3. Hang up. No lead log row is added for an answered call.
+1. Call the sales line from the fifth phone. All four agent phones ring at once, showing ECM Sales (before part B of the 2026-12-22 update: the caller's number).
+2. Answer on one agent phone. You hear "ECM website call from" the fifth phone's number, then "Press 1 to take it." (Before part B: no number.) Press 1. You are connected, and the other three phones stop ringing.
+3. Talk for a few seconds, then hang up on the agent phone. The lead log gets one row, Lead type "Answered call", with the right number, time, name and length, and all four people get the email. The length counts from pick up, so it includes the press 1 message. Then call and answer again, and this time hang up on the fifth phone first: it must log the same way. If it does not, stop and report it.
 4. Call again from the fifth phone and let all four agent phones ring out (answer none, press nothing).
 5. After about 20 seconds, the caller hears the greeting and a beep. Leave a short test message and hang up.
 6. Lead log: a new row right away, Lead type "Missed call", Form `sales-line`, Source page "Sales line", Phone showing the fifth phone's number.
@@ -89,7 +117,8 @@ Use a fifth phone that is not one of the four agent phones.
 10. Silent hang up: call again, let it ring out, and hang up at the beep without speaking. The row stays "Missed call" and no voicemail email arrives.
 11. Voicemail check: call again and let one agent phone's own voicemail pick up. It should not take the call. The other phones keep ringing, and the caller still reaches the ECM greeting.
 12. Unverified: hang up from the fifth phone while it is still ringing. Note whether a "Missed call" row appears. Twilio may not run `/after-dial` when the caller hangs up first. If no row appears and that matters, ask for a call status callback to be added.
-13. Clean up: delete the test rows from the lead log.
+13. Blocked caller ID: dial *67 and then the sales line from the fifth phone. The agent phones show ECM Sales and say "a blocked or international number". The row and the email say "Blocked number".
+14. Clean up: delete the test rows from the lead log.
 
 Twilio's Functions logs show only short status lines. The functions never log caller numbers, transcripts, URLs or keys.
 
@@ -104,4 +133,4 @@ Twilio's Functions logs show only short status lines. The functions never log ca
 
 ## Tests
 
-`npm run test:twilio` checks each function's TwiML, the relay's handling of both events (including bad signatures, the Recording SID, and a length only when Twilio sends one), and the lead log's voicemail handling (`tests/lead-log.test.mts`: four teammates, the MP3 attachment, the fallback line, the length lookup and its failure, silent hang ups). It uses fake numbers made at run time and throwaway keys. To build the TwiML with Twilio's real helper library instead of the built-in stand-in, set `TWILIO_LIB` to the path of an installed `twilio` package.
+`npm run test:twilio` checks each function's TwiML, the relay's handling of all three events (including bad signatures, the Recording SID, and a length only when Twilio sends one), and the lead log's voicemail handling (`tests/lead-log.test.mts`: four teammates, the MP3 attachment, the fallback line, the length lookup and its failure, silent hang ups). It uses fake numbers made at run time and throwaway keys. To build the TwiML with Twilio's real helper library instead of the built-in stand-in, set `TWILIO_LIB` to the path of an installed `twilio` package.
