@@ -93,24 +93,24 @@ All through Astro's Image component. Slot keys in `src/content/images.ts` are th
 
 | File | Used on |
 | --- | --- |
-| projects/waianae-remodel-exterior-before-1.jpg | /portfolio, Waianae gallery ("Before") |
+| projects/waianae-remodel-exterior-before-1.jpg | /portfolio, Waianae gallery ("Before"); /adu-oahu, Waianae example |
 | projects/waianae-remodel-demo.jpg | /portfolio, Waianae gallery ("During demolition"); home slider |
-| projects/waianae-addition-framing-1.jpg | /portfolio, Waianae gallery ("Addition framing"); home slider |
+| projects/waianae-addition-framing-1.jpg | /portfolio, Waianae gallery ("Addition framing"); home slider; /adu-oahu, Waianae example |
 | projects/waianae-addition-framing-3.jpg | /portfolio, Waianae gallery ("Addition framing"); home slider |
-| projects/waianae-addition-house-wrap.jpg | /portfolio, Waianae gallery ("Addition wrapped"); home slider |
+| projects/waianae-addition-house-wrap.jpg | /portfolio, Waianae gallery ("Addition wrapped"); home slider; /adu-oahu, Waianae example |
 | projects/waianae-addition-framing-2.jpg, waianae-addition-roof.jpg | Home slider (since 2026-11-25). The truck plate in waianae-addition-roof.jpg is blurred in the file |
 | projects/waianae-addition-siding-done.jpg | /portfolio, Waianae gallery ("Addition sided"). The `adu` slot (home services list, /adu-oahu header, the ADU panel card on /services) uses the edited copy since 2026-11-27 |
 | projects/waianae-kitchen-before-1.jpg | /portfolio, Waianae gallery ("Kitchen before") |
 | projects/waianae-kitchen-after-1.jpg | /portfolio, Waianae card cover and gallery ("Kitchen after"); home featured project card. Since 2026-11-25 no longer in the home slider |
-| projects/waianae-bathroom-before-1.jpg | /portfolio, Waianae gallery ("Bathroom before") |
-| projects/waianae-shower-after.jpg | /portfolio, Waianae gallery ("Bathroom after") |
-| projects/waianae-bathroom-after-1.jpg | `bathroom` slot: /remodeling, Bathroom remodels section; /portfolio, Waianae gallery ("Bathroom after") |
-| projects/waianae-second-unit-kitchenette-1.jpg | /portfolio, Waianae gallery ("Second unit kitchenette") |
+| projects/waianae-bathroom-before-1.jpg | /portfolio, Waianae gallery ("Bathroom before"); /bathroom-remodel-oahu ("Waianae, before") |
+| projects/waianae-shower-after.jpg | /portfolio, Waianae gallery ("Bathroom after"); /bathroom-remodel-oahu ("Waianae, after") |
+| projects/waianae-bathroom-after-1.jpg | `bathroom` slot: /remodeling, Bathroom remodels section; /portfolio, Waianae gallery ("Bathroom after"); /bathroom-remodel-oahu header |
+| projects/waianae-second-unit-kitchenette-1.jpg | /portfolio, Waianae gallery ("Second unit kitchenette"); /adu-oahu, Waianae example |
 | projects/mililani-kitchen-1.jpg | `kitchen` slot: /remodeling, Kitchen remodels section; home services list (Remodels); /portfolio, Mililani card cover. Since 2026-11-25 no longer in the home slider |
 | projects/mililani-remodel-living-room.jpg | /portfolio, Mililani gallery ("Living room"); /remodeling header since 2026-11-27 |
 | projects/mililani-remodel-dining-kitchen.jpg | /portfolio, Mililani gallery ("Dining and kitchen") |
 | projects/mililani-kitchen-2.jpg | /portfolio, Mililani gallery ("Kitchen") |
-| projects/mililani-bathroom-1.jpg, mililani-bathroom-2.jpg | /portfolio, Mililani gallery ("Bathroom") |
+| projects/mililani-bathroom-1.jpg, mililani-bathroom-2.jpg | /portfolio, Mililani gallery ("Bathroom"); /bathroom-remodel-oahu |
 | projects/waianae-remodel-exterior-before-2.jpg, waianae-kitchen-before-2.jpg, waianae-kitchen-after-2.jpg, waianae-kitchen-after-3.jpg, waianae-bathroom-before-2.jpg, waianae-bathroom-after-2.jpg, waianae-bathroom-vanity-after.jpg, waianae-second-unit-kitchenette-2.jpg | Registered in images.ts with alt text, not placed on a page yet |
 
 ## ECM job photos from a repeat client's investment properties, set 2 (2026-11-23)

@@ -5,6 +5,7 @@ import CredentialsStrip from '../components/CredentialsStrip.astro';
 import Financing from '../components/Financing.astro';
 import Faq from '../components/Faq.astro';
 import RelatedProjects from '../components/RelatedProjects.astro';
+import SectionLinks from '../components/SectionLinks.astro';
 import EstimateBand from '../components/EstimateBand.astro';
 import { services, ui } from '../content/site';
 import { faqSchema } from '../lib/schema';
@@ -20,6 +21,7 @@ import { faqSchema } from '../lib/schema';
             <summary>{item.name}</summary>
             <div class="panel">
               <p>{item.text}</p>
+              <SectionLinks links={item.more ? [item.more] : []} />
               <div class="btn-row btn-row-left">
                 <a class="btn btn-outline" href={item.href}>{ui.learnMore}<span class="sr-only">: {item.name}</span></a>
                 <a class="btn" href="/start-your-project">{ui.estimateButton}</a>

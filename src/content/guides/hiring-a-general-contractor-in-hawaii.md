@@ -95,7 +95,7 @@ DCCA lists door-to-door sales pitches, pressure to decide today, and requests fo
 
 ## How ECM can help
 
-Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building. ECM is veteran owned and based in Kapolei, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
+Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building. ECM is veteran owned and based in Kapolei, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. The [services page](/services) describes each type of work. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
 
 ## FAQ
 
@@ -133,7 +133,7 @@ All sources checked November 22, 2026.
 
 1. Hawaii DCCA, Hire a Licensed Contractor. <https://cca.hawaii.gov/?p=9119>
 2. Hawaii Revised Statutes, section 444-2. <https://data.capitol.hawaii.gov/hrscurrent/Vol10_Ch0436-0474/HRS0444/HRS_0444-0002.htm>
-3. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/05/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
+3. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/04/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
 4. Hawaii Revised Statutes, section 444-7. <https://data.capitol.hawaii.gov/hrscurrent/Vol10_Ch0436-0474/HRS0444/HRS_0444-0007.htm>
 5. Hawaii Administrative Rules, section 16-77-28. <https://www.law.cornell.edu/regulations/hawaii/Haw-Code-R-SS-16-77-28>
 6. Hawaii DCCA, Regulated Industries Complaints Office, Hire a Licensed Contractor brochure (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/04/CLB-260123-Hire-a-Licensed-Contractor.pdf>

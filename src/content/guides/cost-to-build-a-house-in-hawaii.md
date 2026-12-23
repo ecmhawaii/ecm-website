@@ -85,7 +85,7 @@ The Hawaii Department of Commerce and Consumer Affairs (DCCA) suggests setting a
 
 ## How ECM can help
 
-Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building, and is veteran owned. ECM is based in Kapolei and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
+Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building, and is veteran owned. ECM is based in Kapolei and serves Oahu, Maui and the Big Island. ECM builds [new homes](/custom-homes), ADUs and additions, remodels, and commercial tenant improvements. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
 
 ## FAQ
 
@@ -130,6 +130,6 @@ All sources checked November 22, 2026.
 7. UHERO, The Hawaii Housing Factbook 2026, published May 7, 2026 (2025 data). <https://uhero.hawaii.edu/the-hawaii-housing-factbook-2026/>
 8. Hawaii Department of Taxation, General Excise Tax (GET) Information, page last updated January 14, 2026. <https://tax.hawaii.gov/?p=7651>
 9. Hawaii Revised Statutes, section 444-2.5. <https://data.capitol.hawaii.gov/hrscurrent/Vol10_Ch0436-0474/HRS0444/HRS_0444-0002_0005.htm>
-10. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/05/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
+10. Hawaii DCCA, Regulated Industries Complaints Office, Top 10 Tips for Construction Projects (rev. 260123). <https://cca.hawaii.gov/wp-content/uploads/2026/04/CLB-260123-Top-10-Tips-for-Construction-Projects.pdf>
 11. Hawaii Administrative Rules, section 16-77-80. <https://www.law.cornell.edu/regulations/hawaii/Haw-Code-R-SS-16-77-80>
 12. Hawaii Intermediate Court of Appeals, Crescent Custom Homes Maui LLC v. Causey, No. CAAP-24-0000804 (May 27, 2026, for publication). <https://www.courts.state.hi.us/wp-content/uploads/2026/05/CAAP-24-0000804.pdf>

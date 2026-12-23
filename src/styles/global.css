@@ -77,6 +77,8 @@ ul, ol { padding-left: 1.2em; }
 .btn-row .btn { flex: 1 1 220px; }
 .btn-row-left .btn { flex: 0 1 auto; }
 .inline-cta { margin: 24px 0 0; }
+.section-links { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 12px 0 0; }
+.section-photos { margin-top: 24px; }
 
 /* Header */
 .site-header { background: var(--paper); border-bottom: 1px solid var(--border); position: relative; z-index: 20; }

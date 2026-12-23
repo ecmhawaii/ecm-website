@@ -1,0 +1,6 @@
+---
+// Links from a service page section to other pages of this site (`links` in site.ts).
+interface Props { links?: Array<{ href: string; label: string }> }
+const { links = [] } = Astro.props;
+---
+{links.length > 0 && <p class="section-links">{links.map((l) => <a class="link-arrow" href={l.href}>{l.label}</a>)}</p>}
