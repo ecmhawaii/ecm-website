@@ -49,9 +49,10 @@ export const business = {
   phoneDisplay: PHONE,
   phoneHref: phoneLive ? `tel:+1${phoneDigits}` : '',
   phoneE164: phoneLive ? `+1-${phoneDigits.slice(0, 3)}-${phoneDigits.slice(3, 6)}-${phoneDigits.slice(6)}` : '',
-  // License ID as listed by Hawaii DCCA public license search (checked 2026-11-22). BC is the class prefix, not the ID; BC-37929 returns no result there.
-  license: 'Hawaii contractor license CT-37929',
-  licenseShort: 'License CT-37929',
+  // BC-37929 is the license number to show everywhere (decided 2026-12-23). The Hawaii DCCA public
+  // license search lists the same license as CT-37929, so look ECM up there by company name.
+  license: 'Hawaii contractor license BC-37929',
+  licenseShort: 'License BC-37929',
   licenseClass: 'Class B General Building',
   email: EMAIL,
   emailHref: EMAIL ? `mailto:${EMAIL}` : '',
@@ -202,7 +203,7 @@ export const ui = {
 
 // Credentials strip and About credentials: confirmed facts only. Shown with a middle dot between items.
 // Native Hawaiian owned, Family operated and Bonding available: Answer Sheet, 2026-12-04.
-export const credentials = [`Hawaii license CT-37929`, business.licenseClass, business.bonding, business.veteranOwned, business.hawaiianOwned, business.familyOperated, business.islandsLine];
+export const credentials = [`Hawaii license BC-37929`, business.licenseClass, business.bonding, business.veteranOwned, business.hawaiianOwned, business.familyOperated, business.islandsLine];
 
 export const howItWorks = {
   eyebrow: 'Process',
@@ -273,7 +274,7 @@ export const home = {
 export const services = {
   title: 'Services | Elite Construction Management',
   description:
-    'Custom homes, ADUs, additions, remodels and commercial tenant improvements. Licensed Hawaii general contractor CT-37929.',
+    'Custom homes, ADUs, additions, remodels and commercial tenant improvements. Licensed Hawaii general contractor BC-37929.',
   h1: 'What we build',
   intro: 'Open a category to read more, or go straight to the estimate form.',
   items: [
@@ -478,7 +479,7 @@ export const serviceDetail: Record<string, ServicePage> = {
     h1: 'Bathroom remodel contractor on Oahu',
     intro: [
       'We remodel bathrooms in Honolulu and across Oahu, scoped clearly before work starts. The job can be new fixtures and tile, or a full rebuild down to the framing.',
-      'Elite Construction Management is a licensed Hawaii general contractor based in Kapolei, license CT-37929, Class B General Building.',
+      'Elite Construction Management is a licensed Hawaii general contractor based in Kapolei, license BC-37929, Class B General Building.',
     ],
     image: 'bathroom',
     sections: [
@@ -536,7 +537,7 @@ export const serviceDetail: Record<string, ServicePage> = {
     path: '/commercial-tenant-improvements',
     title: 'Commercial Tenant Improvement Contractor in Hawaii',
     description:
-      'Commercial build outs and tenant improvements for retail, office and other commercial spaces. Licensed Hawaii general contractor CT-37929 in Kapolei.',
+      'Commercial build outs and tenant improvements for retail, office and other commercial spaces. Licensed Hawaii general contractor BC-37929 in Kapolei.',
     h1: 'Commercial tenant improvement contractor',
     intro: ['Build outs and renovations for retail, office and other commercial spaces.'],
     // 2026-11-27: the edited Hope Lodge pergola copy (the sign photo stays in the Hope Lodge gallery
@@ -960,7 +961,7 @@ export const planningGuideByType: Record<string, string> = {
 // FAQ blocks, keyed by page. Empty = no FAQ section and no FAQPage structured data.
 // Answers use ONLY confirmed facts. No prices, timelines, permit rules or guarantees.
 const Q = {
-  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii contractor license CT-37929, Class B General Building. Bonding is available.' },
+  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii contractor license BC-37929, Class B General Building. Bonding is available.' },
   islands: { q: 'What islands do you serve?', a: 'We work on Oahu, Maui and the Big Island. We are based in Kapolei.' },
   adus: { q: 'Do you build ADUs and ohana units?', a: 'Yes. We build ADUs, ohana units and additions. We handle the build and coordinate permits and inspections.' },
   commercial: { q: 'Do you do commercial build outs?', a: 'Yes. We do build outs and renovations for retail, office and other commercial spaces. We have worked on projects for Longs Drugs, American Cancer Society, Tesla and Buffalo Wild Wings.' },

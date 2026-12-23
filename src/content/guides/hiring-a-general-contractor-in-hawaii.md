@@ -27,7 +27,7 @@ For a house, an addition or a remodel with several trades, DCCA says that if a p
 
 ## Step 1: Check the license and complaint history
 
-- Search the license. DCCA's Professional and Vocational License Search shows license status, classifications and proof of insurance. [6] The search is at [mypvl.dcca.hawaii.gov/public-license-search](https://mypvl.dcca.hawaii.gov/public-license-search). [8] Search by the license ID the state uses, which for contractors starts with CT. A class code such as BC is not the license number and returns no result.
+- Search the license. DCCA's Professional and Vocational License Search shows license status, classifications and proof of insurance. [6] The search is at [mypvl.dcca.hawaii.gov/public-license-search](https://mypvl.dcca.hawaii.gov/public-license-search). [8] The state search lists contractors under numbers that start with CT. If a contractor's number starts with a class code such as BC, search by the company name instead.
 - Check complaints. The Regulated Industries Complaints Office (RICO) complaint history search shows complaints against licensees and unlicensed contracting investigations. [6]
 - Call if you prefer. The DCCA Consumer Resource Center number is 1-844-808-3222. [6]
 - Match the person to the license. DCCA warns that some unlicensed operators use fake license numbers or numbers that belong to someone else, and suggests asking for photo ID. [6]
@@ -95,13 +95,13 @@ DCCA lists door-to-door sales pitches, pressure to decide today, and requests fo
 
 ## How ECM can help
 
-Elite Construction Management (ECM) is a licensed Hawaii general contractor, license CT-37929, Class B General Building. ECM is veteran owned and based in Kapolei, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. The [services page](/services) describes each type of work. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
+Elite Construction Management (ECM) is a licensed Hawaii general contractor, license BC-37929, Class B General Building. ECM is veteran owned and based in Kapolei, and serves Oahu, Maui and the Big Island. ECM builds new homes, ADUs and additions, remodels, and commercial tenant improvements. The [services page](/services) describes each type of work. ECM runs the job from first walkthrough to final inspection, and plumbing and electrical are done by licensed subcontractors. Use the [estimate form](/start-your-project) or the [contact page](/contact). ECM calls back within one business day.
 
 ## FAQ
 
 ### How do I look up a contractor license in Hawaii?
 
-Use DCCA's Professional and Vocational License Search at [mypvl.dcca.hawaii.gov/public-license-search](https://mypvl.dcca.hawaii.gov/public-license-search), or call 1-844-808-3222. [6] [8] The search shows license status, classifications and proof of insurance. [6] Search by the license ID the state uses, which for contractors starts with CT. A class code such as BC is not the license number and returns no result.
+Use DCCA's Professional and Vocational License Search at [mypvl.dcca.hawaii.gov/public-license-search](https://mypvl.dcca.hawaii.gov/public-license-search), or call 1-844-808-3222. [6] [8] The search shows license status, classifications and proof of insurance. [6] The state search lists contractors under numbers that start with CT. If a contractor's number starts with a class code such as BC, search by the company name instead.
 
 ### Do I need a licensed contractor for a small job?
 
