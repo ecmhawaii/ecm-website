@@ -331,6 +331,8 @@ html { scroll-padding-bottom: 96px; }
 .cred-clip { overflow: hidden; }
 .cred-strip ul { list-style: none; margin: 0 0 0 calc(-1 * var(--cred-gap)); display: flex; flex-wrap: wrap; row-gap: 6px; padding: 12px 0; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.74rem; }
 .cred-strip li { position: relative; margin-left: var(--cred-gap); white-space: nowrap; }
+/* Very small phones: the two license numbers do not fit on one line, so let them wrap. */
+@media (max-width: 359px) { .cred-strip li { white-space: normal; } .cred-strip li > span { white-space: nowrap; } }
 .cred-strip li::before { content: '\00B7'; position: absolute; left: calc(-0.5 * var(--cred-gap)); top: 50%; transform: translate(-50%, -50%); font-size: 1.3em; line-height: 1; color: var(--on-dark-2); }
 .cred-hero { position: relative; border-top: 1px solid rgba(255, 255, 255, 0.18); background: rgba(17, 17, 17, 0.55); }
 .cred-bar { background: var(--ink-2); }

@@ -49,8 +49,11 @@ export const business = {
   phoneDisplay: PHONE,
   phoneHref: phoneLive ? `tel:+1${phoneDigits}` : '',
   phoneE164: phoneLive ? `+1-${phoneDigits.slice(0, 3)}-${phoneDigits.slice(3, 6)}-${phoneDigits.slice(6)}` : '',
-  // License ID as listed by Hawaii DCCA public license search (checked 2026-11-22). BC is the class prefix, not the ID; BC-37929 returns no result there.
-  license: 'Hawaii contractor license CT-37929',
+  // License rule (decided 2026-12-23): show both numbers wherever there is room, in this form:
+  // "Contractor License CT-37929, License Type BC-37929". Where only one fits, use CT-37929, and
+  // use CT-37929 for any single license number field in structured data. CT-37929 is the number the
+  // Hawaii DCCA public license search lists. BC is the license type, and a search for it may find nothing.
+  license: 'Contractor License CT-37929, License Type BC-37929',
   licenseShort: 'License CT-37929',
   licenseClass: 'Class B General Building',
   email: EMAIL,
@@ -202,7 +205,7 @@ export const ui = {
 
 // Credentials strip and About credentials: confirmed facts only. Shown with a middle dot between items.
 // Native Hawaiian owned, Family operated and Bonding available: Answer Sheet, 2026-12-04.
-export const credentials = [`Hawaii license CT-37929`, business.licenseClass, business.bonding, business.veteranOwned, business.hawaiianOwned, business.familyOperated, business.islandsLine];
+export const credentials = [business.license, business.licenseClass, business.bonding, business.veteranOwned, business.hawaiianOwned, business.familyOperated, business.islandsLine];
 
 export const howItWorks = {
   eyebrow: 'Process',
@@ -478,7 +481,7 @@ export const serviceDetail: Record<string, ServicePage> = {
     h1: 'Bathroom remodel contractor on Oahu',
     intro: [
       'We remodel bathrooms in Honolulu and across Oahu, scoped clearly before work starts. The job can be new fixtures and tile, or a full rebuild down to the framing.',
-      'Elite Construction Management is a licensed Hawaii general contractor based in Kapolei, license CT-37929, Class B General Building.',
+      'Elite Construction Management is a licensed Hawaii general contractor based in Kapolei. Contractor License CT-37929, License Type BC-37929, Class B General Building.',
     ],
     image: 'bathroom',
     sections: [
@@ -960,7 +963,7 @@ export const planningGuideByType: Record<string, string> = {
 // FAQ blocks, keyed by page. Empty = no FAQ section and no FAQPage structured data.
 // Answers use ONLY confirmed facts. No prices, timelines, permit rules or guarantees.
 const Q = {
-  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii contractor license CT-37929, Class B General Building. Bonding is available.' },
+  licensed: { q: 'Are you a licensed contractor?', a: 'Yes. Elite Construction Management holds Hawaii Contractor License CT-37929, License Type BC-37929, Class B General Building. Bonding is available.' },
   islands: { q: 'What islands do you serve?', a: 'We work on Oahu, Maui and the Big Island. We are based in Kapolei.' },
   adus: { q: 'Do you build ADUs and ohana units?', a: 'Yes. We build ADUs, ohana units and additions. We handle the build and coordinate permits and inspections.' },
   commercial: { q: 'Do you do commercial build outs?', a: 'Yes. We do build outs and renovations for retail, office and other commercial spaces. We have worked on projects for Longs Drugs, American Cancer Society, Tesla and Buffalo Wild Wings.' },
