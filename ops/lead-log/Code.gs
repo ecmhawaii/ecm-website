@@ -21,6 +21,8 @@
  *  - doGet: the Claim page (first name, project type, Claim button). The button POSTs through
  *    google.script.run, so email scanners that prefetch links can never claim. Links are signed
  *    with an HMAC per lead per person. First claim wins.
+ *  - Daily email buttons (2026-12-30): "Called, no answer" and "Talked to them" on each lead that is due
+ *    or overdue, for the people named in Settings, "Buttons in the daily email". See TAPS below.
  *  - onEdit: ticking "Log touch" counts a touch and sets the next one from the Cadence tab.
  *    Changing Status starts that status's cadence.
  *  - Triggers (setupTriggers): nudge every 5 minutes and daily digest at 07:00, both only on
@@ -73,8 +75,8 @@ var LEAD_HEADERS = [
   'Next touch', 'Log touch', 'Outcome reason', 'Notes',
   'Lead quality', 'Reason', // keep last: the Tracker tab reads Leads by column letter
 ];
-var STATUSES = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Won', 'Lost', 'Nurture'];
-var ACTIVE = ['New', 'Contacted', 'Site visit booked', 'Proposal sent', 'Nurture'];
+var STATUSES = ['New', 'Contacted', 'Site visit booked', 'Pricing', 'Proposal sent', 'Won', 'Lost', 'Nurture'];
+var ACTIVE = ['New', 'Contacted', 'Site visit booked', 'Pricing', 'Proposal sent', 'Nurture'];
 var LEAD_FORMS = ['estimate', 'contact', 'checklist-request'];
 var TEAM = ['1', '2', '3', '4']; // TEAM_n_NAME and TEAM_n_EMAIL in Script Properties; unset people are skipped
 var PHONE_EVENTS = { phone_missed: 'Missed call', phone_voicemail: 'Voicemail', phone_answered: 'Answered call' };
@@ -109,6 +111,8 @@ var SETTINGS_ROWS = [
   ['Nudge window end (hour, HST)', 19],
   ['Response days', 'Mon to Sat'],
   ['Max claim emails per hour', 10],
+  ['Buttons in the daily email', 'Off'],
+  ['Allow one setup run', ''],
   ['Secrets', 'Kept in Script Properties, never on this sheet.'],
   ['Time zone', TZ],
 ];
@@ -120,6 +124,7 @@ var DEFAULT_CADENCE = [
   ['Proposal sent', '2, 5, 10', 14, 0, '', 'Status change', 'Day 2, 5, 10 after the proposal, then every 14 days.'],
   ['Nurture', '1b, 7', 30, 0, '', 'Status change', '1b = one business day: personal email. Then day 7, then monthly.'],
   ['Site visit booked', '', '', '', '', 'Status change', 'No automatic touches. Set Next touch by hand if needed.'],
+  ['Pricing', '', '', '', '', 'Status change', 'No automatic touches. The due date is on the bid sheet.'],
   ['Won', '', '', '', '', 'Status change', 'No touches.'],
   ['Lost', '', '', '', '', 'Status change', 'No touches. Fill in Outcome reason.'],
 ];
@@ -128,6 +133,7 @@ var DEFAULT_CADENCE = [
 
 /** Run once from the editor: creates the three tabs, headers, dropdowns and default cadence. */
 function setupSheet() {
+  needAllowed_('setupSheet');
   var ss = SpreadsheetApp.getActive();
   ss.setSpreadsheetTimeZone(TZ);
   var leads = ss.getSheetByName(SHEETS.leads) || ss.insertSheet(SHEETS.leads);
@@ -175,6 +181,7 @@ function setupSheet() {
 
 /** Run once from the editor: installs the three time based triggers (Hawaii time). */
 function setupTriggers() {
+  needAllowed_('setupTriggers');
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (['nudgeUnclaimed', 'dailyDigest', 'weeklySummary'].indexOf(t.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(t);
   });
@@ -587,6 +594,7 @@ function maskContact_(s) {
  * popup on the sheet. Adds no rows and sends no emails or texts. Costs three API calls.
  */
 function testTriage() {
+  needAllowed_('testTriage');
   var key = props_().ANTHROPIC_API_KEY;
   var out = [
     ['Vendor pitch', { Form: 'contact', Details: 'Subject: Certified payroll\nWe help contractors file certified payroll reports. Book a free demo of our software this week.' }],
@@ -792,6 +800,7 @@ function inWindow_(s, now) {
 
 function doGet(e) {
   var q = (e && e.parameter) || {};
+  if (q.a === 'tap') return tapPage_(q);
   if (q.a !== 'claim') return page_('ECM lead log', '<p>Nothing here.</p>');
   var who = person_(q.p);
   if (!who || !validSig_(q.id, q.p, q.s)) return page_('Link not valid', '<p>This link is not valid.</p>');
@@ -918,16 +927,175 @@ function claimUrl_(id, p) {
   return webAppUrl_() + '?a=claim&id=' + encodeURIComponent(id) + '&p=' + p + '&s=' + sign_(id, p);
 }
 
-function sign_(id, p) {
+function sign_(id, p) { return hmac_('claim|' + id + '|' + p); }
+
+function hmac_(text) {
   var key = props_().CLAIM_SECRET;
   if (!key) throw new Error('CLAIM_SECRET is not set in Script Properties.');
-  var bytes = Utilities.computeHmacSha256Signature('claim|' + id + '|' + p, key);
+  var bytes = Utilities.computeHmacSha256Signature(text, key);
   return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, '');
 }
 
 function validSig_(id, p, sig) {
   if (!id || !sig || !person_(p)) return false;
   try { return safeEqual_(String(sig), sign_(String(id), String(p))); } catch (err) { return false; }
+}
+
+/* ---------------------------------------------------- daily email buttons */
+
+/**
+ * "Called, no answer" and "Talked to them" on each lead in the daily email. A button is only a link to
+ * a page. Nothing is saved until a person taps the button on that page, which POSTs through
+ * google.script.run like Claim does, so scanners and previews that open links can never log a call.
+ * Each link is signed for one lead, one person, one button and one day, and stops after TAP_DAYS.
+ */
+var TAPS = {
+  n: { label: 'Called, no answer', note: 'called, no answer' },
+  t: { label: 'Talked to them', note: 'talked to them' },
+};
+var TAP_DAYS = 3; // the day of the email and the two after it, so Saturday's still works on Monday
+var BUTTONS_SETTING = 'Buttons in the daily email';
+
+/** Settings tab: "Everyone", or first names such as "Ellard, Diego". Anything else, or blank: off. */
+function hasButtons_(setting, name) {
+  var list = String(setting || '').split(',').map(function (x) { return x.trim().toLowerCase(); });
+  return list.indexOf('everyone') !== -1 || list.indexOf(String(name).trim().toLowerCase()) !== -1;
+}
+
+function tapUrl_(id, p, b, day) {
+  return webAppUrl_() + '?a=tap&id=' + encodeURIComponent(id) + '&p=' + p + '&b=' + b + '&d=' + day + '&s=' + tapSign_(id, p, b, day);
+}
+
+function tapSign_(id, p, b, day) { return hmac_(['tap', id, p, b, day].join('|')); }
+
+/** '' when the link is good, or what to tell the person. */
+function tapProblem_(id, p, b, day, sig) {
+  var bad = 'This link is not valid.';
+  if (!id || !sig || !person_(p) || !Object.prototype.hasOwnProperty.call(TAPS, b) || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return bad;
+  try { if (!safeEqual_(sig, tapSign_(id, p, b, day))) return bad; } catch (err) { return bad; }
+  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (hstDate_(today, 0) - hstDate_(day, 0) >= TAP_DAYS * 86400000) return 'This email is too old. Use the buttons in the newest one.';
+  return '';
+}
+
+/** '' when the tap can still be logged, or why nothing is left to do. `v` is the lead's row. */
+function tapDone_(v, c, b, day) {
+  var status = String(v[c['Status'] - 1]);
+  if (ACTIVE.indexOf(status) === -1) return 'This lead is marked ' + (status || 'with no status') + ', so nothing was changed.';
+  var tap = lastTap_(v[c['Netlify ID'] - 1]);
+  if (tap && tap.day < day) tap = null; // from before this email
+  if (tap && (tap.b === b || tap.b === 't')) return tap.by + ' already logged "' + TAPS[tap.b].label + '" on ' + Utilities.formatDate(new Date(tap.at), TZ, 'EEE, MMM d') + ' at ' + Utilities.formatDate(new Date(tap.at), TZ, 'h:mm a') + '.';
+  if (b === 'n' && touchedSince_(v, c, day)) return 'A follow up is already logged for this lead.';
+  return '';
+}
+
+function touchedSince_(v, c, day) {
+  var last = v[c['Last touch'] - 1];
+  return last instanceof Date && Utilities.formatDate(last, TZ, 'yyyy-MM-dd') >= day;
+}
+
+function lastTap_(id) {
+  var raw = PropertiesService.getDocumentProperties().getProperty('tap_' + id);
+  try { return raw ? JSON.parse(raw) : null; } catch (err) { return null; }
+}
+
+/** The page a button opens. It only shows the lead and one button: opening it changes nothing. */
+function tapPage_(q) {
+  var a = [q.id, q.p, q.b, q.d, q.s].map(function (x) { return String(x == null ? '' : x); });
+  var problem = tapProblem_.apply(null, a);
+  if (problem) return page_('Nothing logged', '<p>' + esc_(problem) + '</p>');
+  var sh = sheet_(SHEETS.leads);
+  var r = findRow_(sh, a[0]);
+  if (!r) return page_('Nothing logged', '<p>This lead is not on the sheet.</p>');
+  var c = cols_(sh);
+  var v = sh.getRange(r, 1, 1, sh.getLastColumn()).getValues()[0];
+  var lead = '<p><strong>' + esc_(leadLine_(v, c)) + '</strong></p>';
+  var done = tapDone_(v, c, a[2], a[3]);
+  if (done) return page_('Nothing to do', lead + '<p>' + esc_(done) + '</p>');
+  var args = JSON.stringify(a).replace(/</g, '\\u003c');
+  return page_(TAPS[a[2]].label + '?', lead +
+    '<p><button id="go" type="button">Yes, log it</button></p><p id="msg" role="status"></p>' +
+    '<p style="color:#666;font-size:15px">Logs it as ' + esc_(person_(a[1]).name) + '.</p>' +
+    '<script>var a=' + args + ';document.getElementById("go").addEventListener("click",function(){' +
+    'var b=this,m=document.getElementById("msg");b.disabled=true;m.textContent="Saving...";' +
+    'google.script.run.withSuccessHandler(function(r){m.textContent=r.msg;b.hidden=true;})' +
+    '.withFailureHandler(function(){b.disabled=false;m.textContent="Something went wrong. Try again.";})' +
+    '.logTap(a[0],a[1],a[2],a[3],a[4]);});</script>');
+}
+
+/**
+ * Called by "Yes, log it" (google.script.run, a POST). One lead counts at most one touch per email,
+ * whoever taps and however often. "Talked to them" after "Called, no answer" adds that they talked,
+ * with no second touch. Talking makes a New lead Contacted, and its Owner if it had none, the same as
+ * answering the sales line does. A touch runs logTouch_, the same as the Log touch box.
+ */
+function logTap(id, p, b, day, sig) {
+  id = String(id); p = String(p); b = String(b); day = String(day);
+  var problem = tapProblem_(id, p, b, day, String(sig));
+  if (problem) return { ok: false, msg: problem };
+  var who = person_(p);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sh = sheet_(SHEETS.leads);
+    var r = findRow_(sh, id);
+    if (!r) return { ok: false, msg: 'This lead is not on the sheet.' };
+    var c = cols_(sh);
+    var v = sh.getRange(r, 1, 1, sh.getLastColumn()).getValues()[0];
+    var done = tapDone_(v, c, b, day);
+    if (done) return { ok: false, msg: done };
+    var now = new Date();
+    var touched = touchedSince_(v, c, day);
+    if (b === 't') {
+      if (!v[c['Owner'] - 1]) sh.getRange(r, c['Owner']).setValue(safeCell_(who.name));
+      if (v[c['Status'] - 1] === 'New') {
+        sh.getRange(r, c['Status']).setValue('Contacted');
+        startStatus_(sh, r, c, 'Contacted');
+        if (touched) sh.getRange(r, c['Next touch']).setValue(v[c['Next touch'] - 1]); // set by that touch
+      }
+    }
+    if (!touched) logTouch_(sh, r, c);
+    // Saved after the touch. If it stops before this, Last touch already keeps a second tap from counting twice.
+    PropertiesService.getDocumentProperties().setProperty('tap_' + id, JSON.stringify({ day: Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), at: now.getTime(), b: b, by: who.name }));
+    addNote_(sh, r, c, Utilities.formatDate(now, TZ, 'MMM d, h:mm a') + ': ' + who.name + ' ' + TAPS[b].note + ' (email button)');
+    SpreadsheetApp.flush();
+    var next = sh.getRange(r, c['Next touch']).getValue();
+    return { ok: true, msg: 'Logged. ' + (next instanceof Date ? 'Next follow up: ' + Utilities.formatDate(next, TZ, 'EEE, MMM d') + '.' : 'No next follow up is set.') };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Adds one line under whatever is in Notes. Leaves a very long note alone rather than cut it. */
+function addNote_(sh, r, c, line) {
+  var cell = sh.getRange(r, c['Notes']);
+  var old = String(cell.getValue() || '');
+  if (old.length + line.length < 4900) cell.setValue(safeCell_(old ? old + '\n' + line : line));
+}
+
+/** The daily email with buttons, for one person. `sections`: [{title, groups: [{name, items: [{id, line, due, note}]}]}]. */
+function digestHtml_(p, day, sections) {
+  if (!/\/exec$/.test(webAppUrl_())) throw new Error('Not the web app address the team can open.');
+  var link = function (id, b, look) {
+    return '<a href="' + esc_(tapUrl_(id, p, b, day)) + '" style="display:inline-block;margin:8px 8px 0 0;padding:11px 16px;border-radius:8px;font-size:16px;text-decoration:none;' + look + '">' + TAPS[b].label + '</a>';
+  };
+  var html = '<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.45;color:#222;max-width:560px">' +
+    '<p style="margin:0 0 4px">Called a lead? Tap what happened, then tap Yes on the page that opens.</p>' +
+    '<p style="margin:0 0 8px;color:#666;font-size:14px">Replies to this email don\'t reach the lead log.</p>';
+  sections.forEach(function (s) {
+    html += '<h2 style="font-size:18px;margin:24px 0 4px">' + esc_(s.title) + '</h2>';
+    if (!s.groups.length) html += '<p style="margin:4px 0;color:#666">None</p>';
+    s.groups.forEach(function (g) {
+      if (g.name) html += '<p style="margin:12px 0 0;color:#666"><strong>' + esc_(g.name) + '</strong></p>';
+      g.items.forEach(function (x) {
+        html += '<div style="padding:10px 0 14px;border-bottom:1px solid #ddd">' + esc_(x.line) +
+          (x.due ? '<br><span style="color:#666;font-size:14px">' + esc_(x.due) + '</span>' : '') +
+          (x.id ? '<div>' + link(x.id, 'n', 'background:#ffffff;color:#2d5f9a;border:1px solid #2d5f9a') + link(x.id, 't', 'background:#2d5f9a;color:#ffffff;border:1px solid #2d5f9a') + '</div>' : '') + '</div>';
+      });
+    });
+    if (s.after) html += '<p style="margin:8px 0;color:#666;font-size:14px">' + esc_(s.after) + '</p>';
+  });
+  return html + '<p style="margin:24px 0 0"><a href="' + esc_(SpreadsheetApp.getActive().getUrl()) + '">Lead log</a></p></div>';
 }
 
 /* ------------------------------------------------------- touches, cadence */
@@ -965,7 +1133,7 @@ function logTouch_(sh, r, c) {
       sh.getRange(r, c['Status']).setValue(res.status);
       next = startStatus_(sh, r, c, res.status);
     } else {
-      next = res.date || '';
+      next = catchUp_(cad, k, res.date, now);
     }
   }
   sh.getRange(r, c['Next touch']).setValue(next);
@@ -989,6 +1157,18 @@ function startStatus_(sh, r, c, status) {
   return next;
 }
 
+/**
+ * A touch logged late can get a next date that has already passed, so the lead stays Overdue however
+ * often it is called. Then the same gap between follow ups counts from today. On time: no change.
+ */
+function catchUp_(cad, k, date, now) {
+  if (!date) return '';
+  if (Utilities.formatDate(date, TZ, 'yyyy-MM-dd') > Utilities.formatDate(now, TZ, 'yyyy-MM-dd')) return date;
+  var days = function (i) { return parseInt(cad.offsets[i], 10) || 0; };
+  var gap = k < cad.offsets.length ? days(k) - (k > 0 ? days(k - 1) : 0) : cad.every;
+  return addOffset_(now, String(Math.max(gap, 1)));
+}
+
 /** k = touches already done in this sequence. Returns {date} or {status} (move on). */
 function nextTouch_(cad, anchor, k) {
   if (!(anchor instanceof Date) || !cad.offsets.length) return {};
@@ -1003,7 +1183,7 @@ function nextTouch_(cad, anchor, k) {
 
 function cadence_() {
   var sh = sheet_(SHEETS.cadence);
-  var values = sh.getDataRange().getValues();
+  var values = sh.getDataRange().getDisplayValues(); // as shown: "2, 5, 10" can be stored as a date
   var out = {};
   for (var i = 1; i < values.length; i++) {
     var v = values[i];
@@ -1043,10 +1223,72 @@ function saveStage_(id, stage) {
   PropertiesService.getDocumentProperties().setProperty('stage_' + id, JSON.stringify(stage));
 }
 
+/* ------------------------------------------- functions the web page can reach */
+
+/**
+ * Anyone who opens the web app can call every function here whose name doesn't end in an underscore
+ * (Google: guides/html/communication). doPost, claimLead and the other link functions check a key or a
+ * signature. The rest are guarded by these two (2026-12-30):
+ *  - The timers' functions run at most once in their time slot, whoever starts them. So a visitor can
+ *    at most do what the timer was about to do.
+ *  - Setup functions, and a second run of an email on one day, need their name typed in Settings next to
+ *    "Allow one setup run". It is cleared as it is used. Only people who can edit the sheet can type it.
+ */
+var ALLOW_SETTING = 'Allow one setup run';
+var EMAIL_HOUR = 7; // setupTriggers runs the daily and weekly emails from 7:00
+
+/** True when `name` is typed in Settings, and clears it. A sheet with no Settings tab yet is a first setup. */
+function allowed_(name) {
+  var sh = SpreadsheetApp.getActive().getSheetByName(SHEETS.settings);
+  if (!sh || sh.getLastRow() === 0) return name === 'setupSheet';
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var values = sh.getDataRange().getValues();
+    for (var i = 1; i < values.length; i++) {
+      if (String(values[i][0]).trim() !== ALLOW_SETTING || String(values[i][1]).trim() !== name) continue;
+      sh.getRange(i + 1, 2).setValue('');
+      SpreadsheetApp.flush();
+      return true;
+    }
+    return false;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function needAllowed_(name) {
+  if (!allowed_(name)) throw new Error('On the Settings tab, type ' + name + ' next to "' + ALLOW_SETTING + '", then run it again.');
+}
+
+/** True the first time today from 7:00 on, or when Settings allows one more. Marked before anything is sent. */
+function firstToday_(name) {
+  var now = new Date();
+  var today = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  if (Number(Utilities.formatDate(now, TZ, 'H')) >= EMAIL_HOUR && takeSlot_('ran_' + name, function (last) { return last !== today; }, today)) return true;
+  return allowed_(name);
+}
+
+/** Saves `value` and answers true when `free` says the last saved value leaves the slot open. */
+function takeSlot_(key, free, value) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var dp = PropertiesService.getDocumentProperties();
+    if (!free(dp.getProperty(key))) return false;
+    dp.setProperty(key, String(value));
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 /* --------------------------------------------------------------- triggers */
 
 /** Every 5 minutes: on response days, 7:00 to 19:00 HST, leads still New and unclaimed after 15 minutes get one nudge. */
 function nudgeUnclaimed() {
+  var at = Date.now(); // the timer comes every 5 minutes; anything sooner has nothing new to do
+  if (!takeSlot_('ran_nudgeUnclaimed', function (last) { return at - Number(last || 0) >= 2 * 60000; }, at)) return;
   var settings = settings_();
   var sh = sheet_(SHEETS.leads);
   var c = cols_(sh);
@@ -1080,6 +1322,7 @@ function dailyDigest() {
   var settings = settings_();
   var now = new Date();
   if (settings.days.indexOf(dayOfWeek_(now)) === -1) return;
+  if (!firstToday_('dailyDigest')) return;
   var sh = sheet_(SHEETS.leads);
   var c = cols_(sh);
   var values = leadValues_(sh, c);
@@ -1091,6 +1334,7 @@ function dailyDigest() {
     var v = values[i];
     if (!v[c['Netlify ID'] - 1]) continue;
     var line = leadLine_(v, c);
+    var id = String(v[c['Netlify ID'] - 1]);
     if (isHeld_(v, c)) { spam.push(line + (v[c['Reason'] - 1] ? ': ' + v[c['Reason'] - 1] : '')); continue; }
     var received = v[c['Received (HST)'] - 1];
     if (received instanceof Date && received >= overnightFrom && received < overnightTo) overnight.push(line);
@@ -1098,10 +1342,10 @@ function dailyDigest() {
     var next = v[c['Next touch'] - 1];
     if (ACTIVE.indexOf(status) === -1 || !(next instanceof Date)) continue;
     var nextDay = Utilities.formatDate(next, TZ, 'yyyy-MM-dd');
-    if (nextDay < today) overdue.push(line + ' (due ' + nextDay + ')');
+    if (nextDay < today) overdue.push({ id: id, line: line, day: nextDay, due: 'Was due ' + Utilities.formatDate(next, TZ, 'EEE, MMM d') + ', ' + (v[c['Owner'] - 1] || 'nobody has it yet') });
     else if (nextDay === today) {
       var owner = v[c['Owner'] - 1] || 'Unclaimed';
-      (due[owner] = due[owner] || []).push(line);
+      (due[owner] = due[owner] || []).push({ id: id, line: line });
     }
   }
   var body = ['Lead log, ' + today, ''];
@@ -1110,20 +1354,36 @@ function dailyDigest() {
   body.push('', 'Touches due today');
   var owners = Object.keys(due);
   if (!owners.length) body.push('  none');
-  owners.forEach(function (o) { body.push('  ' + o + ' (' + due[o].length + ')'); body = body.concat(due[o].map(function (l) { return '    ' + l; })); });
+  owners.forEach(function (o) { body.push('  ' + o + ' (' + due[o].length + ')'); body = body.concat(due[o].map(function (x) { return '    ' + x.line; })); });
   body.push('', 'Overdue (' + overdue.length + ')');
-  body = body.concat(overdue.length ? overdue.map(bullet_) : ['  none']);
+  body = body.concat(overdue.length ? overdue.map(function (x) { return bullet_(x.line + ' (due ' + x.day + ')'); }) : ['  none']);
   if (spam.length) {
     body.push('', 'Marked Spam or vendor by AI, please confirm (' + spam.length + ')');
     body = body.concat(spam.map(bullet_));
     body.push('  Right? Set Status to Lost. Wrong? Change Lead quality on the Leads tab and it is treated as a normal lead.');
   }
   body.push('', SpreadsheetApp.getActive().getUrl());
-  mailTeam_('Lead log, ' + today + ': ' + overnight.length + ' overnight, ' + overdue.length + ' overdue' + (spam.length ? ', ' + spam.length + ' to confirm' : ''), body.join('\n'));
+  var plain = function (l) { return { line: l }; };
+  var sections = [
+    { title: 'Overdue (' + overdue.length + ')', groups: overdue.length ? [{ items: overdue }] : [] },
+    { title: 'Due today', groups: owners.map(function (o) { return { name: o, items: due[o] }; }) },
+    { title: 'New since ' + Utilities.formatDate(overnightFrom, TZ, 'EEE h:mm a') + ' (' + overnight.length + ')', groups: overnight.length ? [{ items: overnight.map(plain) }] : [] },
+  ];
+  if (spam.length) sections.push({ title: 'Marked Spam or vendor by AI, please confirm (' + spam.length + ')', groups: [{ items: spam.map(plain) }], after: 'Right? Set Status to Lost. Wrong? Change Lead quality on the Leads tab and it is treated as a normal lead.' });
+  var subject = 'Lead log, ' + today + ': ' + overnight.length + ' overnight, ' + overdue.length + ' overdue' + (spam.length ? ', ' + spam.length + ' to confirm' : '');
+  TEAM.forEach(function (p) {
+    var who = person_(p);
+    if (!who) return;
+    var mail = { to: who.email, subject: subject, body: body.join('\n') };
+    // If the buttons can't be made, the email still goes out as plain text.
+    try { if (hasButtons_(settings.buttons, who.name)) mail.htmlBody = digestHtml_(p, today, sections); } catch (err) { /* plain */ }
+    MailApp.sendEmail(mail);
+  });
 }
 
 /** Monday 07:00: last 7 and 30 days. */
 function weeklySummary() {
+  if (dayOfWeek_(new Date()) !== 1 ? !allowed_('weeklySummary') : !firstToday_('weeklySummary')) return;
   var sh = sheet_(SHEETS.leads);
   var c = cols_(sh);
   var values = leadValues_(sh, c).slice(1).filter(function (v) { return v[c['Netlify ID'] - 1]; });
@@ -1260,6 +1520,7 @@ function settings_() {
     end: num('Nudge window end (hour, HST)', 19),
     days: parseDays_(raw('Response days')),
     maxPerHour: num('Max claim emails per hour', 10),
+    buttons: raw(BUTTONS_SETTING),
   };
 }
 

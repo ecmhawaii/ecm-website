@@ -86,6 +86,8 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   };
   for (const k of Object.keys(props)) if (props[k] === '') delete props[k];
   const docProps: Record<string, string> = {};
+  const settingsRows: any[][] = [['Setting', 'Value'], ...(opts.settings || []), ['Allow one setup run', '']];
+  const allow = (name: string) => { settingsRows[settingsRows.length - 1][1] = name; };
   let sheet: ReturnType<typeof makeSheet>;
   const spy = (kind: string) => (...a: unknown[]) => logs.push(kind + ' ' + a.map(String).join(' '));
   const ctx: any = {
@@ -100,7 +102,7 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
     SpreadsheetApp: {
       flush: () => { order.push(`flush ${sheet.data.length - 1}`); },
       newDataValidation: () => { const b: any = { requireValueInList: () => b, setAllowInvalid: () => b, build: () => ({}) }; return b; },
-      getActive: () => ({ getSheetByName: (n: string) => (n === 'Leads' ? sheet.sh : { getSheetId: () => 77, getLastRow: () => 1, appendRow: () => {}, getDataRange: () => ({ getValues: () => [['Setting', 'Value'], ...(opts.settings || [])] }) }), setSpreadsheetTimeZone: () => {}, toast: (m: string) => toasts.push(m), getUrl: () => 'https://sheet.invalid' }),
+      getActive: () => ({ getSheetByName: (n: string) => (n === 'Leads' ? sheet.sh : { getSheetId: () => 77, getLastRow: () => 1, appendRow: () => {}, getDataRange: () => ({ getValues: () => settingsRows.map((x) => x.slice()) }), getRange: (r: number, c: number) => ({ setValue: (v: any) => { settingsRows[r - 1][c - 1] = v; } }) }), setSpreadsheetTimeZone: () => {}, toast: (m: string) => toasts.push(m), getUrl: () => 'https://sheet.invalid' }),
     },
     MailApp: { sendEmail: (m: Mail) => mails.push(m) },
     UrlFetchApp: {
@@ -135,12 +137,17 @@ function setup(opts: { props?: Record<string, string>; fetch?: FetchReply[]; jso
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
   sheet = makeSheet(opts.headers || vm.runInContext('LEAD_HEADERS', ctx), opts.maxCols);
+  // The script refuses a second reminder run within 2 minutes and a second daily email the same day.
+  // Here each call stands for its own timer run: 5 minutes later, or the next day. `raw` keeps the guards.
+  const raw = { nudgeUnclaimed: ctx.nudgeUnclaimed, dailyDigest: ctx.dailyDigest };
+  ctx.nudgeUnclaimed = () => { delete docProps.ran_nudgeUnclaimed; raw.nudgeUnclaimed(); };
+  ctx.dailyDigest = () => { allow('dailyDigest'); raw.dailyDigest(); allow(''); };
   const post = (o: object) => ctx.doPost({ parameter: { k: 'k' }, postData: { contents: JSON.stringify(o) } }).t as string;
   const col = (h: string) => sheet.data[0].indexOf(h);
   const rows = () => sheet.data.slice(1).map((r) => ({ id: r[col('Netlify ID')], type: r[col('Lead type')], details: String(r[col('Details')] ?? ''), phone: r[col('Phone')] }));
   const cell = (id: string, h: string) => sheet.data.find((r) => r[col('Netlify ID')] === id)?.[col(h)];
   const setCell = (id: string, h: string, v: any) => { sheet.data.find((r) => r[col('Netlify ID')] === id)![col(h)] = v; };
-  return { ctx, post, rows, mails, fetches, logs, order, texts, twilioReplies, toasts, docProps, cell, setCell, header: () => sheet.data[0] };
+  return { ctx, post, rows, mails, fetches, logs, order, texts, twilioReplies, toasts, docProps, raw, allow, settingsRows, cell, setCell, header: () => sheet.data[0] };
 }
 
 const callSid = () => 'CA' + hex(16);
@@ -171,6 +178,18 @@ const ALL4 = TEAM.map((p) => p.email).sort().join(',');
   t.post(missed(callSid()));
   ok(t.mails.length === 3 && !t.mails.some((m) => m.to === TEAM[3].email), 'unset TEAM_4: skipped, the other three still get it');
 }
+
+// ------------------------------------------------------------------ one daily email a day, setup steps ask first
+{
+  const t = setup();
+  t.docProps.ran_dailyDigest = new t.ctx.Date().toLocaleDateString('en-CA', { timeZone: 'Pacific/Honolulu' });
+  t.raw.dailyDigest(); t.raw.dailyDigest();
+  ok(t.mails.length === 0, 'daily email already sent today: asking again sends nothing');
+  let refused = 0;
+  for (const f of ['setupSheet', 'setupTriggers', 'testTriage']) { try { t.ctx[f](); } catch { refused++; } }
+  ok(refused === 3 && aiCallsMade(t) === 0, 'setup functions and the AI test: refused without a name on the Settings tab');
+}
+function aiCallsMade(t: any) { return t.fetches.filter((f: FetchCall) => f.url.includes('anthropic')).length; }
 
 // ------------------------------------------------------------------ answered calls
 const firstCell = (t: any, h: string) => { const sh = t.ctx.sheet_('Leads'); return sh.getRange(2, t.ctx.cols_(sh)[h]).getValue(); };
@@ -509,11 +528,17 @@ for (const e of [missed(callSid()), voicemail(callSid())]) {
   t.post(form('before0001'));
   ok(t.mails.length === 4 && aiCalls(t).length === 0, 'new code before setupSheet: no triage, alerts as before');
   t.ctx.removeBlankCheckboxes_ = () => {};
+  let refused = false;
+  try { t.ctx.setupSheet(); } catch { refused = true; }
+  ok(refused && t.header().length === 26, 'setupSheet without its name on the Settings tab: refused, nothing changed');
+  t.allow('setupSheet');
   t.ctx.setupSheet();
+  ok(t.settingsRows.at(-1)![1] === '', 'setupSheet: the Settings permission is used up by one run');
   ok(t.header().slice(0, 26).join() === old.join() && t.header()[26] === 'Lead quality' && t.header()[27] === 'Reason', 'setupSheet on a full 26 column sheet: adds AA and AB, moves nothing');
 }
 {
   const t = setup({ props: AI, ai: [says('Spam or vendor'), says('Cold'), { code: 401 }] });
+  t.allow('testTriage');
   t.ctx.testTriage();
   ok(t.rows().length === 0 && t.mails.length === 0 && t.texts.length === 0 && /Vendor pitch: Spam or vendor[\s\S]*Detailed job: failed, HTTP 401[\s\S]*2 of 2 phone numbers valid/.test(t.toasts[0]), 'testTriage: shows labels and errors, no rows, emails or texts');
 }
