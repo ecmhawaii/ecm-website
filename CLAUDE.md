@@ -10,3 +10,4 @@
 8. Do not add analytics, tracking, chat widgets or third party scripts without Ellard's approval in the pull request.
 9. Never touch DNS or email settings. Email stays on Hostinger Mail.
 10. Before finishing any session: run the production build, confirm it passes, and list what changed in the pull request.
+11. All ECM code changes are made from the ECM seat. Outside chats only send a written request.
