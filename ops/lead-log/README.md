@@ -152,7 +152,7 @@ Between steps 1 and 3 the script answers `forbidden`, the relay answers 502, and
 - Lead quality and Reason (AI triage; anyone can correct Lead quality from its dropdown)
 
 People fill:
-- **Status** (New, Contacted, Site visit booked, Proposal sent, Won, Lost, Nurture)
+- **Status** (New, Contacted, Site visit booked, Pricing, Proposal sent, Won, Lost, Nurture)
 - **Log touch** (tick it, and the script unticks it)
 - **Outcome reason** (for Lost)
 - **Notes**
@@ -177,6 +177,8 @@ Changing a row's Status starts that status's cadence. The weekly summary counts 
 | Nudge window start (hour, HST) | 7 | Nudges start, and the digest's window ends, at this hour |
 | Nudge window end (hour, HST) | 19 | Nudges stop, and the next digest's window starts, at this hour |
 | Response days | Mon to Sat | Days nudges and digests run. Write a range ("Mon to Sat"), a list ("Mon, Wed, Fri") or both ("Mon to Fri, Sun"). Blank or unreadable means Mon to Sat |
+| Buttons in the daily email | Off | Who gets "Called, no answer" and "Talked to them" buttons in the daily email. Off, Everyone, or first names ("Ellard, Diego") |
+| Allow one setup run | blank | Type `setupSheet`, `setupTriggers` or `testTriage` here right before running it. The script clears the cell. See "Update of 2026-12-30" |
 | Max claim emails per hour | 10 | Flood cap, counted in leads per rolling hour. Texts have their own limit in the code |
 
 No secrets go on this tab. Running `setupSheet` again adds any missing setting with its default and leaves the others alone. That's the way to add the two new rows to a sheet made before 2026-11-26. It also adds any missing Leads column (such as Form version) at the end of an older Leads tab; the script finds columns by header name, so the position does not matter.
@@ -252,6 +254,18 @@ How it behaves:
 - **The message is untrusted.** It is passed as data, the model has no tools, and only an exact label is accepted. A message can't run anything or invent a label, but it can talk the AI into the wrong one of the four. A customer who writes through the contact form and sounds like a vendor gets no alert and shows up only in the next digest, so check "to confirm" leads every day.
 - **Slow API.** The website relay gives up after 10 seconds. If an answer takes over 5 seconds, triage pauses for 30 minutes and leads go out unlabeled. If a run is cut off while waiting, the 5 minute trigger sends the alerts.
 - **A single lead's text that fails** is not retried or reported. (The "more leads are waiting" text is retried every 5 minutes.) The claim email is still the main alert. Twilio's message log shows why a text was blocked.
+
+**Update of 2026-12-30 (buttons in the daily email).** Live as Version 6.
+
+1. Paste the new code and redeploy (steps above).
+2. On the Settings tab, add a row "Allow one setup run" with the value `setupSheet`, then run `setupSheet` once. It adds the buttons setting (Off) and "Pricing" in the Status list, and clears the cell.
+3. On the Settings tab, set "Buttons in the daily email".
+
+How it behaves:
+- **Buttons.** Each lead that is due or overdue gets "Called, no answer" and "Talked to them". A button opens a page, and only the tap on that page saves, so email scanners can't log a call. Links are signed for one lead, person, button and day, and work for three days. One lead counts at most one touch per email.
+- **Late touches.** A touch logged after its planned date counts the next gap from today, so the lead stops showing as overdue. This also applies to the Log touch box.
+- **Repeat runs.** The daily and weekly emails go out once a day at most, from 7:00, and the reminder check runs at most every 2 minutes. To send one again by hand, type `dailyDigest` or `weeklySummary` next to "Allow one setup run" first. It emails the whole team.
+- **Setup functions.** `setupSheet`, `setupTriggers` and `testTriage` stop with a message unless their name is on the Settings tab. Do this for every setup step above, on a new sheet too once the Settings tab exists.
 
 ## If lead log emails go to spam
 
